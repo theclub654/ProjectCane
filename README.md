@@ -133,6 +133,74 @@ Distribution builds must use the Ubuntu 22.04 / glibc 2.35 baseline. Detailed
 Docker and packaging instructions are available in
 [`packaging/linux/README.md`](packaging/linux/README.md).
 
+## iOS Port (work in progress)
+
+This fork ([907470/projectcane-iOS](https://github.com/907470/projectcane-iOS))
+is an attempt to run ProjectCane on iPhone and iPad. It is **not playable on
+iOS yet**. Work happens on the `ios-port` branch, and the game itself is still
+the upstream project by [theclub654](https://github.com/theclub654/ProjectCane).
+Nothing here is guaranteed to work, and an iOS build has not been run on a
+device yet.
+
+No local Mac is used: builds run on GitHub Actions cloud Macs and produce an
+unsigned `.ipa` meant for sideloading (for example LiveContainer or SideStore).
+You provide your own legally obtained copy of the game, as with the desktop
+version.
+
+### Plan
+
+1. **Platform layer:** replace GLFW (not available on iOS) with SDL2 through a
+   small GLFW-compatible layer, so the game code stays unchanged.
+2. **Build:** iOS arm64 CMake build and a GitHub Actions workflow.
+3. **Renderer:** port from OpenGL 4.3 core to OpenGL ES 3.0, the most that iOS
+   supports. This is the largest piece (details below).
+4. **Cutscenes:** static FFmpeg built for iOS arm64.
+5. **Game data:** import the user's own extracted `Worlds` and `Cutscenes`
+   folders into the app's storage.
+6. **Touch controls and launcher UI.**
+
+The full audit and plan is in [`docs/IOS_PORT.md`](docs/IOS_PORT.md).
+
+### Steps taken so far
+
+- [x] Audited the code: GLFW, desktop OpenGL 4.3 core, GLSL 430 shaders using
+  shader storage buffers, `glDrawElementsBaseVertex`, FFmpeg through pkg-config,
+  FAudio and SDL2 for audio and controllers.
+- [x] Added `platform/glfw_sdl`: a GLFW 3.4 compatible subset on SDL2 (about 45
+  functions plus the key, button and gamepad constants), and a minimal ImGui
+  backend for it. Enabled with `-DCANE_SDL_WINDOW=ON`, which is the default when
+  targeting iOS. Windows and Linux builds still use real GLFW.
+- [x] Checked that the files that use GLFW (input, mouse, window, main, debug)
+  compile against the shim without changes to the game code.
+- [x] iOS app storage paths in `platform/platform.h` (SDL's per-app directory)
+  and `SDL_main` for the UIKit entry point.
+- [x] CMake: iOS app bundle settings, SDL2 built statically, desktop-only
+  extractor tools skipped on iOS.
+- [x] `.github/workflows/ios-build.yml`: builds FFmpeg and ProjectCane for iOS
+  arm64 on a macOS runner, uploads the logs and, if the build succeeds, an
+  unsigned `.ipa`.
+
+### Not done yet
+
+- The workflow has not been run, so the first CI run may fail and need fixes.
+- The renderer still requests OpenGL 4.3 core. `glob.vert`, `celborder.vert`,
+  `dysh.vert` and `glob.frag` use `std430` shader storage buffers, and the code
+  uses `glDrawElementsBaseVertex`. These do not exist in OpenGL ES 3.0, so the
+  game will not render on iOS until they are rewritten. The cached-lighting
+  buffer in `glob.vert` is written by the shader and needs its own solution.
+- iOS draws into SDL's framebuffer, not framebuffer 0, so the final blit also
+  needs adjusting.
+- No touch controls, launcher screen, on-device data import or keyboard and
+  clipboard support in ImGui.
+
+### Credits
+
+- ProjectCane by [theclub654](https://github.com/theclub654/ProjectCane) and its
+  contributors. All game code is theirs.
+- The iOS groundwork on this branch was written with Claude (Anthropic).
+- Libraries used: SDL2, FAudio, FFmpeg (LGPL), Dear ImGui and GLFW (desktop
+  builds).
+
 ## Project Status
 
 The full game is playable. Development continues to focus on accuracy,

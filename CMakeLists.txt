@@ -24,8 +24,10 @@ set(brx_rebuilder_sources
     "File Extractor GUI/NativeTools/BrxRebuilder/OptionWalker.cpp"
     "File Extractor GUI/NativeTools/BrxRebuilder/SpliceWalker.cpp"
     "File Extractor GUI/NativeTools/BrxRebuilder/TriangleList.cpp")
-add_executable(Sly1BrxRebuilder ${brx_rebuilder_sources})
-target_compile_definitions(Sly1BrxRebuilder PRIVATE _CRT_SECURE_NO_WARNINGS)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    add_executable(Sly1BrxRebuilder ${brx_rebuilder_sources})
+    target_compile_definitions(Sly1BrxRebuilder PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
 
 set(pal_extractor_sources
     "File Extractor GUI/NativeTools/PalExtractor/AssetWalker.cpp"
@@ -37,8 +39,20 @@ set(pal_extractor_sources
     "File Extractor GUI/NativeTools/PalExtractor/OptionWalker.cpp"
     "File Extractor GUI/NativeTools/PalExtractor/PalIsoExtractor.cpp"
     "File Extractor GUI/NativeTools/PalExtractor/SpliceWalker.cpp")
-add_executable(Sly1PalExtractor ${pal_extractor_sources})
-target_compile_definitions(Sly1PalExtractor PRIVATE _CRT_SECURE_NO_WARNINGS)
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    add_executable(Sly1PalExtractor ${pal_extractor_sources})
+    target_compile_definitions(Sly1PalExtractor PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+
+# iOS cannot use GLFW. CANE_SDL_WINDOW swaps in a GLFW-compatible layer built on
+# SDL2 (platform/glfw_sdl), so the game code is unchanged.
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    set(_cane_sdl_window_default ON)
+else()
+    set(_cane_sdl_window_default OFF)
+endif()
+option(CANE_SDL_WINDOW "Use the SDL2-based GLFW shim instead of GLFW"
+    ${_cane_sdl_window_default})
 
 set(CANE_FFMPEG_ROOT "" CACHE PATH "FFmpeg development prefix")
 if(CANE_FFMPEG_ROOT AND NOT WIN32)
@@ -52,18 +66,20 @@ endif()
 include(FetchContent)
 find_package(Threads REQUIRED)
 
-set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
-set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
-set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
-FetchContent_Declare(glfw
-    URL https://codeload.github.com/glfw/glfw/tar.gz/refs/tags/3.4
-    URL_HASH SHA256=c038d34200234d071fae9345bc455e4a8f2f544ab60150765d7704e08f3dac01)
-FetchContent_MakeAvailable(glfw)
+if(NOT CANE_SDL_WINDOW)
+    set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+    set(GLFW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    set(GLFW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(GLFW_INSTALL OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(glfw
+        URL https://codeload.github.com/glfw/glfw/tar.gz/refs/tags/3.4
+        URL_HASH SHA256=c038d34200234d071fae9345bc455e4a8f2f544ab60150765d7704e08f3dac01)
+    FetchContent_MakeAvailable(glfw)
+endif()
 
 find_package(SDL2 2.24 CONFIG QUIET)
 if(NOT SDL2_FOUND)
-    if(WIN32)
+    if(WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "iOS")
         set(SDL_SHARED OFF CACHE BOOL "" FORCE)
         set(SDL_STATIC ON CACHE BOOL "" FORCE)
     else()
@@ -79,6 +95,11 @@ if(NOT SDL2_FOUND)
 endif()
 
 add_library(cane_platform INTERFACE)
+if(CANE_SDL_WINDOW)
+    # Listed first so <GLFW/glfw3.h> and "imgui/imgui_impl_glfw.h" resolve to the shim.
+    target_include_directories(cane_platform BEFORE INTERFACE
+        "${CMAKE_CURRENT_SOURCE_DIR}/platform/glfw_sdl")
+endif()
 target_include_directories(cane_platform INTERFACE
     "${CMAKE_CURRENT_SOURCE_DIR}/Libraries/include"
     "${CMAKE_CURRENT_SOURCE_DIR}/platform")
@@ -92,11 +113,20 @@ add_library(cane_ui STATIC
     "${imgui_root}/imgui_draw.cpp"
     "${imgui_root}/imgui_tables.cpp"
     "${imgui_root}/imgui_widgets.cpp"
-    "${imgui_root}/imgui_impl_glfw.cpp"
     "${imgui_root}/imgui_impl_opengl3.cpp"
     "${imgui_root}/ImGuiFileDialog.cpp"
     Sly1-Release/glad.c)
-target_link_libraries(cane_ui PUBLIC cane_platform glfw ${CMAKE_DL_LIBS})
+if(CANE_SDL_WINDOW)
+    add_library(cane_glfw_sdl STATIC
+        platform/glfw_sdl/glfw_sdl.cpp
+        platform/glfw_sdl/imgui_impl_cane_sdl.cpp)
+    target_link_libraries(cane_glfw_sdl PUBLIC cane_platform SDL2::SDL2)
+    target_include_directories(cane_glfw_sdl PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/Libraries/include")
+    target_link_libraries(cane_ui PUBLIC cane_platform cane_glfw_sdl ${CMAKE_DL_LIBS})
+else()
+    target_sources(cane_ui PRIVATE "${imgui_root}/imgui_impl_glfw.cpp")
+    target_link_libraries(cane_ui PUBLIC cane_platform glfw ${CMAKE_DL_LIBS})
+endif()
 target_compile_definitions(cane_ui PUBLIC IMGUI_DEFINE_MATH_OPERATORS GLFW_INCLUDE_NONE)
 
 # Keep Visual Studio's source list authoritative while the two build systems coexist.
@@ -179,9 +209,31 @@ else()
     target_link_libraries(ProjectCane PRIVATE PkgConfig::FFMPEG ${cane_audio_target})
 endif()
 
-if(MSVC)
-    set_property(TARGET ProjectCane cane_ui glfw PROPERTY
-        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    # Static FFmpeg needs the system zlib; SDL2 pulls in the UIKit frameworks.
+    target_link_libraries(ProjectCane PRIVATE z)
+    set_target_properties(ProjectCane PROPERTIES
+        MACOSX_BUNDLE ON
+        MACOSX_BUNDLE_GUI_IDENTIFIER "com.projectcane.ios"
+        MACOSX_BUNDLE_BUNDLE_NAME "ProjectCane"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+        XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED "NO"
+        XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED "NO"
+        XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
 endif()
 
-install(TARGETS ProjectCane Sly1BrxRebuilder Sly1PalExtractor RUNTIME DESTINATION bin)
+if(MSVC)
+    set_property(TARGET ProjectCane cane_ui PROPERTY
+        MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    if(TARGET glfw)
+        set_property(TARGET glfw PROPERTY
+            MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+    endif()
+endif()
+
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    install(TARGETS ProjectCane BUNDLE DESTINATION .)
+else()
+    install(TARGETS ProjectCane Sly1BrxRebuilder Sly1PalExtractor RUNTIME DESTINATION bin)
+endif()

@@ -18,6 +18,15 @@
 #else
 #include <csignal>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#include <SDL.h>
+// On iOS SDL owns UIApplicationMain and calls the game main as SDL_main.
+#include <SDL_main.h>
+#define CANE_IOS 1
+#endif
+#endif
 #endif
 
 namespace cane
@@ -37,6 +46,21 @@ inline fs::path PathFromUtf8(const std::string& value)
 {
     return fs::path(std::u8string(value.begin(), value.end()));
 }
+
+#ifdef CANE_IOS
+// iOS apps cannot write beside the executable. SDL returns the per-app
+// writable directory, which holds the imported Worlds/Cutscenes data and saves.
+inline fs::path IosAppDirectory()
+{
+    fs::path result = fs::current_path();
+    if (char* prefPath = SDL_GetPrefPath("ProjectCane", "ProjectCane"))
+    {
+        result = fs::path(prefPath);
+        SDL_free(prefPath);
+    }
+    return result;
+}
+#endif
 
 inline fs::path ExecutableDirectory()
 {
@@ -63,6 +87,10 @@ inline fs::path DataDirectory()
     if (!g_dataOverride.empty())
         return g_dataOverride;
 
+#ifdef CANE_IOS
+    return IosAppDirectory();
+#endif
+
 #ifndef _WIN32
     // AppImage runs the real executable from a temporary, read-only mount.
     // The APPIMAGE variable points at the user-visible image, beside which the
@@ -78,6 +106,10 @@ inline fs::path UserDirectory()
 {
     if (!g_userOverride.empty())
         return g_userOverride;
+
+#ifdef CANE_IOS
+    return IosAppDirectory();
+#endif
 
 #ifdef _WIN32
     return ExecutableDirectory();

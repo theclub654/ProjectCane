@@ -1,0 +1,99 @@
+name: iOS build
+
+# Builds ProjectCane for iOS arm64 on a cloud Mac. No local Mac needed.
+# Milestone M0: the project compiles and links. It does not run the game yet
+# (the renderer still needs a GLES 3.0 port, see docs/IOS_PORT.md).
+
+on:
+  push:
+    branches: [ios-port]
+  workflow_dispatch:
+
+env:
+  FFMPEG_VERSION: 7.1.1
+  IOS_MIN: "15.0"
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: brew install ninja pkgconf cmake
+
+      - name: Cache static FFmpeg for iOS
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ffmpeg-ios
+          key: ffmpeg-ios-arm64-${{ env.FFMPEG_VERSION }}-min${{ env.IOS_MIN }}-v1
+
+      - name: Build static FFmpeg for iOS arm64
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: |
+          set -eo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          curl -fsSL "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz" -o "$RUNNER_TEMP/ffmpeg.tar.xz"
+          mkdir -p "$RUNNER_TEMP/ffmpeg-src"
+          tar -xf "$RUNNER_TEMP/ffmpeg.tar.xz" -C "$RUNNER_TEMP/ffmpeg-src" --strip-components=1
+          cd "$RUNNER_TEMP/ffmpeg-src"
+          FLAGS="-arch arm64 -isysroot $SDK -miphoneos-version-min=$IOS_MIN"
+          ./configure \
+            --prefix="$RUNNER_TEMP/ffmpeg-ios" \
+            --enable-cross-compile --target-os=darwin --arch=arm64 \
+            --cc="xcrun -sdk iphoneos clang" \
+            --extra-cflags="$FLAGS" --extra-ldflags="$FLAGS" \
+            --enable-static --disable-shared --enable-pic \
+            --disable-programs --disable-doc --disable-debug \
+            --disable-avdevice --disable-avfilter --disable-network \
+            --disable-iconv --disable-bzlib --disable-lzma \
+            --disable-securetransport --disable-videotoolbox --disable-audiotoolbox
+          make -j"$(sysctl -n hw.ncpu)"
+          make install
+
+      - name: Configure
+        run: |
+          set -eo pipefail
+          export PKG_CONFIG_PATH="$RUNNER_TEMP/ffmpeg-ios/lib/pkgconfig"
+          cmake -S . -B build/ios -G Xcode \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET="$IOS_MIN" \
+            -DCANE_FFMPEG_ROOT="$RUNNER_TEMP/ffmpeg-ios" \
+            -DCMAKE_FIND_ROOT_PATH="$RUNNER_TEMP/ffmpeg-ios" \
+            2>&1 | tee configure.log
+
+      - name: Build
+        run: |
+          set -eo pipefail
+          export PKG_CONFIG_PATH="$RUNNER_TEMP/ffmpeg-ios/lib/pkgconfig"
+          cmake --build build/ios --config Release --target ProjectCane -- \
+            -sdk iphoneos CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log
+
+      - name: Package unsigned ipa
+        run: |
+          set -eo pipefail
+          APP="$(find build/ios -type d -name 'ProjectCane.app' | head -n1)"
+          test -n "$APP"
+          rm -rf Payload ProjectCane-unsigned.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry ProjectCane-unsigned.ipa Payload
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-logs
+          path: |
+            configure.log
+            build.log
+          if-no-files-found: ignore
+
+      - name: Upload ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProjectCane-unsigned-ipa
+          path: ProjectCane-unsigned.ipa
