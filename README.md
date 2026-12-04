@@ -179,10 +179,16 @@ The full audit and plan is in [`docs/IOS_PORT.md`](docs/IOS_PORT.md).
 - [x] `.github/workflows/ios-build.yml`: builds FFmpeg and ProjectCane for iOS
   arm64 on a macOS runner, uploads the logs and, if the build succeeds, an
   unsigned `.ipa`.
+- [x] **Milestone M0 reached (2026-12-04):** the whole project compiles and links
+  for iOS arm64 in CI and produces an unsigned `.ipa`. Getting there took fixes
+  for the macOS runner label, the include order of the SDL2 layer, `system()`
+  in the file dialog, static FAudio, and linking `SDL2main` for the app entry
+  point.
 
 ### Not done yet
 
-- The workflow has not been run, so the first CI run may fail and need fixes.
+- The `.ipa` has not been launched on a device. It is expected to start without
+  rendering the game, because the renderer still asks for OpenGL 4.3 core.
 - The renderer still requests OpenGL 4.3 core. `glob.vert`, `celborder.vert`,
   `dysh.vert` and `glob.frag` use `std430` shader storage buffers, and the code
   uses `glDrawElementsBaseVertex`. These do not exist in OpenGL ES 3.0, so the
