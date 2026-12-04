@@ -184,6 +184,23 @@ The full audit and plan is in [`docs/IOS_PORT.md`](docs/IOS_PORT.md).
   for the macOS runner label, the include order of the SDL2 layer, `system()`
   in the file dialog, static FAudio, and linking `SDL2main` for the app entry
   point.
+- [x] **App icon, Info.plist and Files access:** custom `ios/Info.plist.in`
+  (landscape full screen, `UIFileSharingEnabled` and
+  `LSSupportsOpeningDocumentsInPlace` so the app's folders show up in the Files
+  app) and an asset-catalog app icon (`ios/Assets.xcassets`).
+- [x] **First-run import screen** (`platform/ios`): shown before the renderer
+  starts when no game data is found. It can pick an already-extracted game
+  folder (copied into `GameData`, with progress) and a disc image (moved into
+  `Discs`) through the system Files picker, and lists any disc images dropped
+  into the app's folders. It leaves as soon as `extraction_manifest.json` is
+  found. Extracting a disc on the phone is shown but disabled, because the File
+  Extractor is a .NET tool that has not been ported.
+- [x] **ES 3.0 bring-up, step 1:** `CANE_GFX_BACKEND` CMake option (`GL43`,
+  `GLES3`, `METAL`; iOS defaults to `GLES3`). On `GLES3` the context is OpenGL ES
+  3.0, the desktop SSBO requirement check is skipped, and ImGui uses
+  `#version 300 es`. The shaders and draw calls are **not** ported yet.
+- [x] **Metal groundwork:** backend selection (`platform/gfx/backend.h`) and a
+  written plan, see [`docs/IOS_PORT.md`](docs/IOS_PORT.md). No Metal code yet.
 
 ### Not done yet
 
@@ -196,8 +213,12 @@ The full audit and plan is in [`docs/IOS_PORT.md`](docs/IOS_PORT.md).
   buffer in `glob.vert` is written by the shader and needs its own solution.
 - iOS draws into SDL's framebuffer, not framebuffer 0, so the final blit also
   needs adjusting.
-- No touch controls, launcher screen, on-device data import or keyboard and
-  clipboard support in ImGui.
+- The import screen has not been run on a device. The Objective-C++ picker in
+  particular is only compile-checked by CI.
+- The game's shaders still fail to compile on OpenGL ES, so after the import
+  screen the app is expected to stop with a shader error.
+- On-device disc extraction (port of the .NET File Extractor), touch controls
+  for gameplay, and keyboard/clipboard support in ImGui.
 
 ### Credits
 

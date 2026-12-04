@@ -6,6 +6,11 @@
 #include "game.h"
 #include "debug.h"
 #include "runtime_error.h"
+#include "content.h"
+#include "gfx/backend.h"
+#ifdef CANE_IOS
+#include "ios/import_screen.h"
+#endif
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -199,6 +204,15 @@ void GL::InitGL()
 	// implementation-dependent per-stage limits, so reject an incapable driver
 	// explicitly instead of letting glob.vert fail later with a vendor-specific
 	// linker message or silently missing effects.
+#if CANE_GFX_BACKEND_ID == CANE_GFX_GLES3
+	// OpenGL ES 3.0 has no shader storage buffers, so this check cannot apply.
+	// The renderer is being ported off them; until then the shaders fail to
+	// compile on ES with a clear error instead of this one.
+	std::cout << "Graphics backend: " << cane::GfxBackendName()
+		<< " (SSBO requirement check skipped)" << std::endl;
+	if (false)
+#endif
+	{
 	GLint maxVertexSsboBlocks = 0;
 	GLint maxCombinedSsboBlocks = 0;
 	GLint maxSsboBindings = 0;
@@ -227,14 +241,40 @@ void GL::InitGL()
 			maxVertexOutputComponents, kRequiredVertexOutputComponents);
 		throw std::runtime_error("GPU shader resource limits are insufficient.");
 	}
+	}
 
 	// ========== ImGui Setup ==========
 	IMGUI_CHECKVERSION();
 	ImGui::CreateContext();
 	ImGuiIO& io = ImGui::GetIO();
 	ImGui_ImplGlfw_InitForOpenGL(window, true);
+#if CANE_GFX_BACKEND_ID == CANE_GFX_GLES3
+	ImGui_ImplOpenGL3_Init("#version 300 es");
+#else
 	ImGui_ImplOpenGL3_Init("#version 430");
+#endif
 	ImGui::StyleColorsDark();
+
+#ifdef CANE_IOS
+	// No game data yet: show the import screen before the renderer tries to
+	// load shaders and levels. Returns false only if the app was closed.
+	if (!cane::ios::RunDiscImportScreen(window, []() -> std::string
+		{
+			RefreshContentPackage(cane::DataDirectory());
+			const CONTENT_PACKAGE& package = ContentPackage();
+			if (!package.manifestLoaded)
+				return {};
+			return package.serial.empty() ? std::string("Game data found") :
+				std::string("Game data found (") + package.serial + ")";
+		}))
+	{
+		// The window was closed (the app is being terminated) before any game
+		// data existed. Nothing else is initialized yet, so stop here instead of
+		// letting startup continue without a renderer.
+		glfwTerminate();
+		std::_Exit(0);
+	}
+#endif
 
 	const float imguiOffset = g_fDebugGuiOpen ? ImGui::GetFrameHeight() : 0.0f;
 	const float initialSceneHeight = std::max(1.0f, height - imguiOffset);

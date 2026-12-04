@@ -1,0 +1,251 @@
+// First-run import screen (ImGui). See import_screen.h.
+//
+// What works today: choose an already-extracted game folder (or drop it into
+// Files > ProjectCane > GameData), and choose/drop a disc image into Discs.
+// What does not: extracting a disc image on the phone. That button is shown but
+// disabled, with an explanation, so nobody waits on something that cannot run.
+
+#include "ios/import_screen.h"
+#include "ios/ios_support.h"
+
+#include <glad/glad.h>
+#include <GLFW/glfw3.h>
+
+#include "imgui/imgui.h"
+#include "imgui/imgui_impl_glfw.h"
+#include "imgui/imgui_impl_opengl3.h"
+
+#include <algorithm>
+#include <cctype>
+#include <chrono>
+#include <cstdint>
+#include <cstdio>
+#include <filesystem>
+#include <string>
+#include <system_error>
+#include <vector>
+
+namespace fs = std::filesystem;
+
+namespace cane::ios
+{
+namespace
+{
+struct DiscEntry
+{
+    fs::path path;
+    std::uintmax_t size = 0;
+};
+
+bool HasDiscExtension(const fs::path& path)
+{
+    std::string extension = path.extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return extension == ".iso" || extension == ".bin" || extension == ".img";
+}
+
+void ScanForDiscs(const fs::path& directory, std::vector<DiscEntry>& out)
+{
+    std::error_code error;
+    for (fs::directory_iterator it(directory, error), end; !error && it != end; it.increment(error))
+    {
+        std::error_code fileError;
+        if (!it->is_regular_file(fileError) || !HasDiscExtension(it->path()))
+            continue;
+        DiscEntry entry;
+        entry.path = it->path();
+        entry.size = it->file_size(fileError);
+        out.push_back(std::move(entry));
+    }
+}
+
+std::vector<DiscEntry> FindDiscs()
+{
+    std::vector<DiscEntry> discs;
+    ScanForDiscs(DocumentsDirectory(), discs);
+    ScanForDiscs(DiscsDirectory(), discs);
+    std::sort(discs.begin(), discs.end(),
+        [](const DiscEntry& a, const DiscEntry& b) { return a.path < b.path; });
+    return discs;
+}
+
+std::string FormatSize(std::uintmax_t bytes)
+{
+    char text[32];
+    if (bytes >= (1ull << 30))
+        std::snprintf(text, sizeof(text), "%.2f GB", static_cast<double>(bytes) / (1ull << 30));
+    else
+        std::snprintf(text, sizeof(text), "%.1f MB", static_cast<double>(bytes) / (1ull << 20));
+    return text;
+}
+}
+
+bool RunDiscImportScreen(GLFWwindow* window, const std::function<std::string()>& detectGameData)
+{
+    if (window == nullptr)
+        return false;
+    if (!detectGameData().empty())
+        return true;
+
+    // The game uses the same ImGui context afterwards, so restore what we change.
+    ImGuiIO& io = ImGui::GetIO();
+    const char* savedIni = io.IniFilename;
+    const float savedScale = io.FontGlobalScale;
+    io.IniFilename = nullptr;
+    io.FontGlobalScale = 1.5f;
+
+    using Clock = std::chrono::steady_clock;
+    std::vector<DiscEntry> discs = FindDiscs();
+    Clock::time_point lastScan = Clock::now();
+    std::string message;
+    bool messageIsError = false;
+    int selectedDisc = -1;
+    bool ready = false;
+
+    while (!glfwWindowShouldClose(window))
+    {
+        glfwPollEvents();
+
+        const PickState pick = PollPick();
+        if (pick.done)
+        {
+            if (!pick.error.empty())
+            {
+                message = pick.error;
+                messageIsError = true;
+            }
+            else if (!pick.cancelled)
+            {
+                message = pick.status;
+                messageIsError = false;
+            }
+            AckPick();
+            discs = FindDiscs();
+            lastScan = Clock::now();
+        }
+
+        if (!pick.active && Clock::now() - lastScan > std::chrono::seconds(1))
+        {
+            discs = FindDiscs();
+            lastScan = Clock::now();
+            if (!detectGameData().empty())
+            {
+                ready = true;
+                break;
+            }
+        }
+        if (pick.done && !detectGameData().empty())
+        {
+            ready = true;
+            break;
+        }
+        if (selectedDisc >= static_cast<int>(discs.size()))
+            selectedDisc = -1;
+
+        int framebufferWidth = 0;
+        int framebufferHeight = 0;
+        glfwGetFramebufferSize(window, &framebufferWidth, &framebufferHeight);
+        glViewport(0, 0, framebufferWidth, framebufferHeight);
+        glClearColor(0.04f, 0.06f, 0.11f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+
+        ImGui_ImplOpenGL3_NewFrame();
+        ImGui_ImplGlfw_NewFrame();
+        ImGui::NewFrame();
+
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(56.0f, 28.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 10.0f));
+        ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+        ImGui::SetNextWindowSize(io.DisplaySize);
+        ImGui::Begin("##import", nullptr,
+            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+            ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
+
+        ImGui::TextColored(ImVec4(0.96f, 0.80f, 0.25f, 1.0f), "ProjectCane");
+        ImGui::TextWrapped("Sly Cooper and the Thievius Raccoonus needs your own copy of the game's data.");
+        ImGui::Separator();
+
+        const float buttonWidth = ImGui::GetContentRegionAvail().x;
+        const ImVec2 bigButton(buttonWidth, 52.0f);
+
+        ImGui::TextColored(ImVec4(0.55f, 0.80f, 1.0f, 1.0f), "1. Import extracted game data");
+        ImGui::TextWrapped(
+            "Run the File Extractor on a computer, then pick the folder it created (it contains "
+            "extraction_manifest.json, Worlds and Cutscenes). You can also copy that folder into "
+            "Files > On My iPhone > ProjectCane > GameData.");
+        ImGui::BeginDisabled(pick.active);
+        if (ImGui::Button("Choose extracted folder...", bigButton))
+        {
+            message.clear();
+            BeginPick(PickKind::ExtractedFolder);
+        }
+        ImGui::EndDisabled();
+
+        ImGui::Spacing();
+        ImGui::TextColored(ImVec4(0.55f, 0.80f, 1.0f, 1.0f), "2. Disc image");
+        ImGui::TextWrapped(
+            "Pick your game disc image (.iso) or drop it into Files > ProjectCane > Discs.");
+        ImGui::BeginDisabled(pick.active);
+        if (ImGui::Button("Choose disc image from Files...", bigButton))
+        {
+            message.clear();
+            BeginPick(PickKind::DiscImage);
+        }
+        ImGui::EndDisabled();
+
+        if (discs.empty())
+        {
+            ImGui::TextDisabled("No disc images found yet.");
+        }
+        else
+        {
+            for (int i = 0; i < static_cast<int>(discs.size()); ++i)
+            {
+                const std::string label = discs[i].path.filename().string() + "   (" +
+                    FormatSize(discs[i].size) + ")";
+                if (ImGui::Selectable(label.c_str(), selectedDisc == i, 0, ImVec2(0.0f, 36.0f)))
+                    selectedDisc = i;
+            }
+        }
+
+        ImGui::BeginDisabled(!kDiscExtractionAvailable || selectedDisc < 0 || pick.active);
+        if (ImGui::Button("Extract selected disc on this device", bigButton))
+        {
+            message = "Extraction on the device is not available yet.";
+            messageIsError = true;
+        }
+        ImGui::EndDisabled();
+        if (!kDiscExtractionAvailable)
+        {
+            ImGui::TextDisabled(
+                "Extracting on the iPhone is not built yet. For now, extract on a computer and use step 1.");
+        }
+
+        ImGui::Spacing();
+        if (pick.active)
+        {
+            ImGui::TextWrapped("%s", pick.status.c_str());
+            ImGui::ProgressBar(pick.progress >= 0.0 ? static_cast<float>(pick.progress) : -1.0f *
+                static_cast<float>(ImGui::GetTime()), ImVec2(buttonWidth, 18.0f));
+        }
+        else if (!message.empty())
+        {
+            ImGui::TextColored(messageIsError ? ImVec4(1.0f, 0.45f, 0.40f, 1.0f)
+                                              : ImVec4(0.50f, 0.90f, 0.55f, 1.0f),
+                "%s", message.c_str());
+        }
+
+        ImGui::End();
+        ImGui::PopStyleVar(2);
+
+        ImGui::Render();
+        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        glfwSwapBuffers(window);
+    }
+
+    io.IniFilename = savedIni;
+    io.FontGlobalScale = savedScale;
+    return ready;
+}
+}

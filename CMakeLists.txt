@@ -107,6 +107,28 @@ if(WIN32)
     target_link_libraries(cane_platform INTERFACE shell32)
 endif()
 
+# Graphics backend. GL43 is the desktop renderer; GLES3 is the iOS bring-up;
+# METAL is reserved for a later native backend (see docs/IOS_PORT.md).
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    set(_cane_gfx_default GLES3)
+else()
+    set(_cane_gfx_default GL43)
+endif()
+set(CANE_GFX_BACKEND "${_cane_gfx_default}" CACHE STRING
+    "Graphics backend: GL43, GLES3 or METAL")
+set_property(CACHE CANE_GFX_BACKEND PROPERTY STRINGS GL43 GLES3 METAL)
+if(CANE_GFX_BACKEND STREQUAL "GL43")
+    set(_cane_gfx_id 1)
+elseif(CANE_GFX_BACKEND STREQUAL "GLES3")
+    set(_cane_gfx_id 2)
+elseif(CANE_GFX_BACKEND STREQUAL "METAL")
+    message(FATAL_ERROR "The Metal backend is not implemented yet (docs/IOS_PORT.md).")
+else()
+    message(FATAL_ERROR "Unknown CANE_GFX_BACKEND '${CANE_GFX_BACKEND}' (use GL43, GLES3 or METAL)")
+endif()
+target_compile_definitions(cane_platform INTERFACE CANE_GFX_BACKEND_ID=${_cane_gfx_id})
+message(STATUS "Graphics backend: ${CANE_GFX_BACKEND}")
+
 set(imgui_root "${CMAKE_CURRENT_SOURCE_DIR}/Libraries/include/imgui")
 add_library(cane_ui STATIC
     "${imgui_root}/imgui.cpp"
@@ -224,6 +246,18 @@ else()
 endif()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    # First-run import screen and the Files-app picker (Objective-C++).
+    enable_language(OBJCXX)
+    add_library(cane_ios STATIC
+        platform/ios/import_screen.cpp
+        platform/ios/ios_support.mm)
+    set_source_files_properties(platform/ios/ios_support.mm PROPERTIES
+        COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(cane_ios PUBLIC cane_platform cane_ui
+        "-framework Foundation" "-framework UIKit" "-framework UniformTypeIdentifiers")
+    target_compile_definitions(cane_ios PUBLIC CANE_IOS=1)
+    target_link_libraries(ProjectCane PRIVATE cane_ios)
+
     # Static FFmpeg needs the system zlib; SDL2 pulls in the UIKit frameworks.
     target_link_libraries(ProjectCane PRIVATE z)
     # SDL provides the real iOS entry point (UIApplicationMain) in SDL2main and
@@ -241,9 +275,15 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
         MACOSX_BUNDLE_BUNDLE_NAME "ProjectCane"
         MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
         MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist.in"
         XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED "NO"
         XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED "NO"
+        XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME "AppIcon"
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2")
+    # App icon (single 1024x1024 image; Xcode generates the other sizes).
+    target_sources(ProjectCane PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/ios/Assets.xcassets")
+    set_source_files_properties("${CMAKE_CURRENT_SOURCE_DIR}/ios/Assets.xcassets" PROPERTIES
+        MACOSX_PACKAGE_LOCATION Resources)
 endif()
 
 if(MSVC)

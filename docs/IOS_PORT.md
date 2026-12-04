@@ -57,3 +57,61 @@ ships in the build). This avoids bundling ANGLE and fits sideloading.
 - M2: Title screen renders (first shader set ported).
 - M3: In-level rendering, then lighting, shadows, cel borders.
 - M4: Input, audio, FMV, data import.
+
+## Status update (2026-12-04)
+
+- M0 reached: CI builds an unsigned `.ipa` (see README).
+- Added: app icon, Info.plist with Files access, first-run import screen, the
+  `CANE_GFX_BACKEND` option and ES-aware context setup.
+
+### Where game data lives on the device
+
+| Folder (Files > On My iPhone > ProjectCane) | Purpose |
+|---|---|
+| `GameData/` | The extracted game: `extraction_manifest.json`, `Worlds`, `Cutscenes`. This is `cane::DataDirectory()` on iOS. |
+| `Discs/` | Disc images picked or dropped in for later extraction. |
+| (hidden app storage) | Saves and settings (`cane::UserDirectory()`). |
+
+`GameData` and `Discs` are excluded from device and iCloud backups.
+
+### Why the import screen cannot extract a disc yet
+
+The File Extractor GUI is a .NET (Avalonia) app: ISO detection and reading
+(`Sly1IsoDetector`, `Sly1ExtractionService`), level rebuilding
+(`BrxRebuildService` plus the native `Sly1BrxRebuilder`), PAL extraction, audio
+decoding (`Sly1AudioCodec`) and media extraction. About 1,800 lines of C# plus
+native tools. Porting that to C++ for iOS is a separate task. Until then: extract
+on a computer, then use "Choose extracted folder".
+
+### ES 3.0: what is left
+
+Measured on the current code: 137 distinct GL functions, about 1,700 call sites
+across 30 files, mostly buffers, VAOs, uniforms, blending, depth and
+framebuffers (all valid in ES 3.0). The blockers are narrow:
+
+1. `std430` shader storage buffers in `glob.vert`, `glob.frag`,
+   `celborder.vert`, `dysh.vert` (data textures or uniform blocks).
+2. The cached-lighting buffer in `glob.vert` is written by the shader.
+3. 10 uses of `glDrawElementsBaseVertex`.
+4. All 15 shaders use `#version 430 core`.
+5. iOS renders into SDL's framebuffer, not framebuffer 0.
+6. Anything else the iOS compiler reports (desktop-only enums and functions).
+
+### Metal: groundwork and plan
+
+Done: `CANE_GFX_BACKEND` and `platform/gfx/backend.h`. `METAL` is rejected at
+configure time until a backend exists.
+
+Plan, in order, after ES 3.0 renders:
+
+1. Put the dominant GL calls behind a small `gfx::` interface so game files stop
+   calling `gl*` directly (today they do, in about 30 files).
+2. Convert the existing GLSL to Metal in CI, not on the device: glslang to
+   SPIR-V, SPIRV-Cross to MSL, `xcrun metal` to a `.metallib` in the app bundle.
+   SPIRV-Cross maps SSBOs to Metal buffers, so the 430 shaders can be reused
+   unchanged, including the shader-written lighting cache.
+3. SDL window with `SDL_WINDOW_METAL` and `SDL_Metal_CreateView`, a
+   `CAMetalLayer`, and `glDrawElementsBaseVertex` as `drawIndexedPrimitives` with
+   a base vertex.
+4. Pipeline-state and sampler caches keyed by blend, depth and vertex layout.
+

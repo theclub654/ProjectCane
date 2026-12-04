@@ -25,6 +25,7 @@
 // On iOS SDL owns UIApplicationMain and calls the game main as SDL_main.
 #include <SDL_main.h>
 #define CANE_IOS 1
+#include "ios/ios_support.h"
 #endif
 #endif
 #endif
@@ -88,7 +89,9 @@ inline fs::path DataDirectory()
         return g_dataOverride;
 
 #ifdef CANE_IOS
-    return IosAppDirectory();
+    // Documents/GameData: visible in the Files app so extracted data can be
+    // copied in, and read by the import screen.
+    return cane::ios::GameDataDirectory();
 #endif
 
 #ifndef _WIN32
