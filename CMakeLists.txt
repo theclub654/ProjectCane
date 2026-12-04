@@ -226,6 +226,15 @@ endif()
 if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     # Static FFmpeg needs the system zlib; SDL2 pulls in the UIKit frameworks.
     target_link_libraries(ProjectCane PRIVATE z)
+    # SDL provides the real iOS entry point (UIApplicationMain) in SDL2main and
+    # calls the game main as SDL_main (see platform/platform.h).
+    if(TARGET SDL2::SDL2main)
+        target_link_libraries(ProjectCane PRIVATE SDL2::SDL2main)
+    elseif(TARGET SDL2main)
+        target_link_libraries(ProjectCane PRIVATE SDL2main)
+    else()
+        message(FATAL_ERROR "SDL2main target not found; iOS needs it for main()")
+    endif()
     set_target_properties(ProjectCane PROPERTIES
         MACOSX_BUNDLE ON
         MACOSX_BUNDLE_GUI_IDENTIFIER "com.projectcane.ios"
