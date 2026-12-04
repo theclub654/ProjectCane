@@ -195,17 +195,29 @@ else()
         libavformat libavcodec libavutil libswscale)
 
     set(BUILD_TESTS OFF CACHE BOOL "" FORCE)
+    if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        # A shared FAudio would not be bundled into the app (and fails to link).
+        set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+    endif()
     FetchContent_Declare(faudio
         URL https://codeload.github.com/FNA-XNA/FAudio/tar.gz/refs/tags/25.02
         URL_HASH SHA256=eab667d231e5036b0e5c3c6f89fb4ea792284493d46161bc056a88a6dadc2683)
     FetchContent_MakeAvailable(faudio)
-    if(CMAKE_SYSTEM_NAME STREQUAL "iOS" AND TARGET FAudio-static)
-        # A shared library would not be bundled into the app.
-        set(cane_audio_target FAudio-static)
+    set(cane_audio_target "")
+    if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        foreach(candidate FAudio-static FAudio FAudio-shared)
+            if(NOT cane_audio_target AND TARGET ${candidate})
+                set(cane_audio_target ${candidate})
+            endif()
+        endforeach()
     elseif(TARGET FAudio-shared)
         set(cane_audio_target FAudio-shared)
     else()
         set(cane_audio_target FAudio-static)
+    endif()
+    message(STATUS "FAudio target: ${cane_audio_target}")
+    if(NOT cane_audio_target)
+        message(FATAL_ERROR "No FAudio target found")
     endif()
 
     target_link_libraries(ProjectCane PRIVATE PkgConfig::FFMPEG ${cane_audio_target})
