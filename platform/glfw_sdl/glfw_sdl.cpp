@@ -423,6 +423,21 @@ unsigned int caneGetDefaultFramebuffer(GLFWwindow* window)
     return 0;
 }
 
+unsigned int caneGetDefaultColorbuffer(GLFWwindow* window)
+{
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    if (window == nullptr)
+        return 0;
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (SDL_GetWindowWMInfo(window->window, &info) && info.subsystem == SDL_SYSWM_UIKIT)
+        return info.info.uikit.colorbuffer;
+#else
+    (void)window;
+#endif
+    return 0;
+}
+
 void glfwSwapInterval(int interval)
 {
     SDL_GL_SetSwapInterval(interval);

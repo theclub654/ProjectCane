@@ -156,6 +156,23 @@ bool RunDiscImportScreen(GLFWwindow* window, const std::function<std::string()>&
         while (glGetError() != GL_NO_ERROR) {}
         glBindFramebuffer(GL_FRAMEBUFFER, caneGetDefaultFramebuffer(window));
         const GLenum eBind = glGetError();
+        if (frameCount < 2)
+        {
+            GLint type = -1, name = -1, rbBound = -1;
+            glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &type);
+            glGetFramebufferAttachmentParameteriv(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &name);
+            glGetIntegerv(GL_RENDERBUFFER_BINDING, &rbBound);
+            std::printf("[import] fbo %u color attachment type=0x%X name=%d; SDL colorbuffer=%u; bound renderbuffer=%d\n",
+                caneGetDefaultFramebuffer(window), type, name, caneGetDefaultColorbuffer(window), rbBound);
+            const unsigned int sdlColor = caneGetDefaultColorbuffer(window);
+            if (sdlColor != 0 && (type != GL_RENDERBUFFER || static_cast<unsigned int>(name) != sdlColor))
+            {
+                std::printf("[import] color attachment was changed by startup code; restoring SDL's renderbuffer\n");
+                glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, sdlColor);
+            }
+        }
         glDisable(GL_SCISSOR_TEST);
         glViewport(0, 0, framebufferWidth, framebufferHeight);
         const bool probe = frameCount < 240; // first ~seconds: solid magenta, no UI
