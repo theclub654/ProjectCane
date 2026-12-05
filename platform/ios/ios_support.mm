@@ -388,4 +388,11 @@ void DumpAndFixWindows(const char* tag)
     else
         dispatch_sync(dispatch_get_main_queue(), work);
 }
+
+void SetIdleTimerDisabled(bool disabled)
+{
+    dispatch_async(dispatch_get_main_queue(), ^{
+        UIApplication.sharedApplication.idleTimerDisabled = disabled ? YES : NO;
+    });
+}
 }

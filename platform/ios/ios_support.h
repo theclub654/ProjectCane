@@ -52,4 +52,7 @@ void AckPick();
 // stdout, then hides any window that is not SDL's own (e.g. a launch-screen
 // window that is still covering the game). Diagnostic for a blank screen.
 void DumpAndFixWindows(const char* tag);
+
+// Keeps the screen from auto-locking (long extractions).
+void SetIdleTimerDisabled(bool disabled);
 }

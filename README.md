@@ -193,8 +193,16 @@ The full audit and plan is in [`docs/IOS_PORT.md`](docs/IOS_PORT.md).
   folder (copied into `GameData`, with progress) and a disc image (moved into
   `Discs`) through the system Files picker, and lists any disc images dropped
   into the app's folders. It leaves as soon as `extraction_manifest.json` is
-  found. Extracting a disc on the phone is shown but disabled, because the File
-  Extractor is a .NET tool that has not been ported.
+  found. Confirmed on a device (iPhone 14 Pro): the screen shows and the loop
+  runs. Getting it visible needed the fixes listed under "Lessons" below.
+- [x] **On-device disc extraction (NTSC-U only, untested with a real disc):**
+  `platform/extractor` is a C++ port of the File Extractor (ISO9660 detection,
+  level table and decompression, music/sound bank/dialog/cutscene extraction with
+  VAG and PSS decoding, manifest) plus the existing native BRX rebuilder, built as
+  a library and run on a worker thread from the import screen. Self-test on
+  Linux (`platform/extractor/selftest.cpp`) covers SHA-256, CRC-32, decompression,
+  VAG decode, container round trip and ISO detection with a synthetic image.
+  PAL and Japanese discs are detected but not extracted yet.
 - [x] **ES 3.0 bring-up, step 1:** `CANE_GFX_BACKEND` CMake option (`GL43`,
   `GLES3`, `METAL`; iOS defaults to `GLES3`). On `GLES3` the context is OpenGL ES
   3.0, the desktop SSBO requirement check is skipped, and ImGui uses
@@ -204,8 +212,7 @@ The full audit and plan is in [`docs/IOS_PORT.md`](docs/IOS_PORT.md).
 
 ### Not done yet
 
-- The `.ipa` has not been launched on a device. It is expected to start without
-  rendering the game, because the renderer still asks for OpenGL 4.3 core.
+- After the import screen the game itself still cannot render on iOS (see below).
 - The renderer still requests OpenGL 4.3 core. `glob.vert`, `celborder.vert`,
   `dysh.vert` and `glob.frag` use `std430` shader storage buffers, and the code
   uses `glDrawElementsBaseVertex`. These do not exist in OpenGL ES 3.0, so the
@@ -213,12 +220,22 @@ The full audit and plan is in [`docs/IOS_PORT.md`](docs/IOS_PORT.md).
   buffer in `glob.vert` is written by the shader and needs its own solution.
 - iOS draws into SDL's framebuffer, not framebuffer 0, so the final blit also
   needs adjusting.
-- The import screen has not been run on a device. The Objective-C++ picker in
-  particular is only compile-checked by CI.
+- The folder/disc pickers and the on-device extraction have not been tried with
+  real game data yet.
 - The game's shaders still fail to compile on OpenGL ES, so after the import
   screen the app is expected to stop with a shader error.
-- On-device disc extraction (port of the .NET File Extractor), touch controls
-  for gameplay, and keyboard/clipboard support in ImGui.
+- PAL and Japanese disc extraction on the device, touch controls for gameplay,
+  and keyboard/clipboard support in ImGui.
+
+### Lessons from the first device runs
+
+- ImGui's desktop GL loader cannot open OpenGL on iOS; build its backend with
+  `IMGUI_IMPL_OPENGL_ES3`.
+- The game's startup code binds its own offscreen framebuffer and renderbuffers.
+  SDL on iOS presents whatever renderbuffer is bound, so the shim rebinds SDL's
+  colour renderbuffer in `glfwSwapBuffers`, and the import screen binds SDL's
+  framebuffer (`caneGetDefaultFramebuffer`).
+- iOS has no console: stdout/stderr go to `Files > ProjectCane > cane_log.txt`.
 
 ### Credits
 

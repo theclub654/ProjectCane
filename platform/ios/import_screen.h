@@ -8,11 +8,9 @@ struct GLFWwindow;
 
 namespace cane::ios
 {
-// True once disc extraction can run on the device. It cannot yet: the File
-// Extractor is a .NET tool (ISO reading, level rebuilding, audio decoding) that
-// has not been ported. Until then the supported route is to extract on a PC and
-// import the resulting folder.
-constexpr bool kDiscExtractionAvailable = false;
+// Disc extraction runs on the device (platform/extractor, a C++ port of the File
+// Extractor). Only NTSC-U (SCUS-971.98) discs are supported so far.
+constexpr bool kDiscExtractionAvailable = true;
 
 // Shows the import screen until `detectGameData` reports usable data (returns a
 // non-empty description) or the window is closed. Runs its own frame loop, so it

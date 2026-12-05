@@ -7,6 +7,7 @@
 
 #include "ios/import_screen.h"
 #include "ios/ios_support.h"
+#include "sly1_extractor.h"
 
 #include <glad/glad.h>
 #include <GLFW/glfw3.h>
@@ -16,6 +17,9 @@
 #include "imgui/imgui_impl_opengl3.h"
 
 #include <algorithm>
+#include <atomic>
+#include <mutex>
+#include <thread>
 #include <cctype>
 #include <chrono>
 #include <cstdint>
@@ -70,6 +74,86 @@ std::vector<DiscEntry> FindDiscs()
     return discs;
 }
 
+// Runs ExtractDisc on a worker thread and exposes its progress to the UI loop.
+class ExtractionTask
+{
+public:
+    ~ExtractionTask() { CancelAndJoin(); }
+
+    bool Running() const { return running_.load(); }
+
+    void Start(const fs::path& iso, const fs::path& output)
+    {
+        CancelAndJoin();
+        cancel_ = false;
+        fraction_ = 0.0;
+        finished_ = false;
+        success_ = false;
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            item_ = "Starting...";
+            error_.clear();
+        }
+        running_ = true;
+        SetIdleTimerDisabled(true);
+        worker_ = std::thread([this, iso, output]() {
+            std::string error;
+            const bool ok = cane::extractor::ExtractDisc(iso, output,
+                [this](const std::string& item, double fraction) {
+                    std::lock_guard<std::mutex> lock(mutex_);
+                    item_ = item;
+                    fraction_ = fraction;
+                },
+                &cancel_, error);
+            {
+                std::lock_guard<std::mutex> lock(mutex_);
+                error_ = error;
+            }
+            success_ = ok;
+            running_ = false;
+            finished_ = true;
+            SetIdleTimerDisabled(false);
+        });
+    }
+
+    void Cancel() { cancel_ = true; }
+
+    void CancelAndJoin()
+    {
+        cancel_ = true;
+        if (worker_.joinable())
+            worker_.join();
+        cancel_ = false;
+    }
+
+    // True once per finished run; fills ok/error.
+    bool TakeResult(bool& ok, std::string& error)
+    {
+        if (!finished_.exchange(false))
+            return false;
+        if (worker_.joinable())
+            worker_.join();
+        std::lock_guard<std::mutex> lock(mutex_);
+        ok = success_;
+        error = error_;
+        return true;
+    }
+
+    void Snapshot(std::string& item, double& fraction)
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        item = item_;
+        fraction = fraction_;
+    }
+
+private:
+    std::thread worker_;
+    std::mutex mutex_;
+    std::string item_, error_;
+    double fraction_ = 0.0;
+    std::atomic<bool> running_{false}, cancel_{false}, finished_{false}, success_{false};
+};
+
 std::string FormatSize(std::uintmax_t bytes)
 {
     char text[32];
@@ -92,6 +176,7 @@ bool RunDiscImportScreen(GLFWwindow* window, const std::function<std::string()>&
         return true;
     }
     unsigned long frameCount = 0;
+    ExtractionTask extraction;
 
     // The game uses the same ImGui context afterwards, so restore what we change.
     ImGuiIO& io = ImGui::GetIO();
@@ -144,6 +229,28 @@ bool RunDiscImportScreen(GLFWwindow* window, const std::function<std::string()>&
         {
             ready = true;
             break;
+        }
+        {
+            bool extractionOk = false;
+            std::string extractionError;
+            if (extraction.TakeResult(extractionOk, extractionError))
+            {
+                if (extractionOk)
+                {
+                    message = "Extraction finished.";
+                    messageIsError = false;
+                    if (!detectGameData().empty())
+                    {
+                        ready = true;
+                        break;
+                    }
+                }
+                else
+                {
+                    message = extractionError;
+                    messageIsError = true;
+                }
+            }
         }
         if (selectedDisc >= static_cast<int>(discs.size()))
             selectedDisc = -1;
@@ -230,7 +337,7 @@ bool RunDiscImportScreen(GLFWwindow* window, const std::function<std::string()>&
             "Run the File Extractor on a computer, then pick the folder it created (it contains "
             "extraction_manifest.json, Worlds and Cutscenes). You can also copy that folder into "
             "Files > On My iPhone > ProjectCane > GameData.");
-        ImGui::BeginDisabled(pick.active);
+        ImGui::BeginDisabled(pick.active || extraction.Running());
         if (ImGui::Button("Choose extracted folder...", bigButton))
         {
             message.clear();
@@ -242,7 +349,7 @@ bool RunDiscImportScreen(GLFWwindow* window, const std::function<std::string()>&
         ImGui::TextColored(ImVec4(0.55f, 0.80f, 1.0f, 1.0f), "2. Disc image");
         ImGui::TextWrapped(
             "Pick your game disc image (.iso) or drop it into Files > ProjectCane > Discs.");
-        ImGui::BeginDisabled(pick.active);
+        ImGui::BeginDisabled(pick.active || extraction.Running());
         if (ImGui::Button("Choose disc image from Files...", bigButton))
         {
             message.clear();
@@ -265,21 +372,43 @@ bool RunDiscImportScreen(GLFWwindow* window, const std::function<std::string()>&
             }
         }
 
-        ImGui::BeginDisabled(!kDiscExtractionAvailable || selectedDisc < 0 || pick.active);
+        ImGui::BeginDisabled(!kDiscExtractionAvailable || selectedDisc < 0 || pick.active ||
+            extraction.Running());
         if (ImGui::Button("Extract selected disc on this device", bigButton))
         {
-            message = "Extraction on the device is not available yet.";
-            messageIsError = true;
+            message.clear();
+            const cane::extractor::IsoInfo info = cane::extractor::DetectIso(discs[selectedDisc].path);
+            if (!info.valid)
+            {
+                message = info.message;
+                messageIsError = true;
+            }
+            else if (info.region != cane::extractor::Region::NtscU)
+            {
+                message = info.message + " Only NTSC-U discs can be extracted on the device so far.";
+                messageIsError = true;
+            }
+            else
+            {
+                extraction.Start(discs[selectedDisc].path, GameDataDirectory());
+            }
         }
         ImGui::EndDisabled();
-        if (!kDiscExtractionAvailable)
-        {
-            ImGui::TextDisabled(
-                "Extracting on the iPhone is not built yet. For now, extract on a computer and use step 1.");
-        }
+        ImGui::TextDisabled(
+            "Works for the NTSC-U disc (SCUS-971.98). Needs roughly 2 GB free and a few minutes; keep the app open.");
 
         ImGui::Spacing();
-        if (pick.active)
+        if (extraction.Running())
+        {
+            std::string item;
+            double fraction = 0.0;
+            extraction.Snapshot(item, fraction);
+            ImGui::TextWrapped("Extracting: %s", item.c_str());
+            ImGui::ProgressBar(static_cast<float>(fraction), ImVec2(buttonWidth, 18.0f));
+            if (ImGui::Button("Cancel extraction", ImVec2(buttonWidth, 44.0f)))
+                extraction.Cancel();
+        }
+        else if (pick.active)
         {
             ImGui::TextWrapped("%s", pick.status.c_str());
             ImGui::ProgressBar(pick.progress >= 0.0 ? static_cast<float>(pick.progress) : -1.0f *

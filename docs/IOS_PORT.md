@@ -74,14 +74,16 @@ ships in the build). This avoids bundling ANGLE and fits sideloading.
 
 `GameData` and `Discs` are excluded from device and iCloud backups.
 
-### Why the import screen cannot extract a disc yet
+### On-device disc extraction
 
-The File Extractor GUI is a .NET (Avalonia) app: ISO detection and reading
-(`Sly1IsoDetector`, `Sly1ExtractionService`), level rebuilding
-(`BrxRebuildService` plus the native `Sly1BrxRebuilder`), PAL extraction, audio
-decoding (`Sly1AudioCodec`) and media extraction. About 1,800 lines of C# plus
-native tools. Porting that to C++ for iOS is a separate task. Until then: extract
-on a computer, then use "Choose extracted folder".
+The File Extractor GUI is a .NET (Avalonia) app, but its logic is small and the
+heavy part (`Sly1BrxRebuilder`) is already C++. `platform/extractor` ports the
+rest to C++ (ISO detection, level table, LZ decompression, media and cutscene
+extraction, VAG/PSS decoding, manifest, unified level container). The rebuilder
+sources are compiled into a library with its colliding class names renamed
+(`CBinaryInputStream` etc. exist in the game too). NTSC-U only for now; PAL and
+Japanese need the separate `PalExtractor` sources (same class names again, so
+they need the same renaming treatment) and are not wired in.
 
 ### ES 3.0: what is left
 

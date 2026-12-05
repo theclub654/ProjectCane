@@ -260,6 +260,32 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     target_link_libraries(cane_ios PUBLIC cane_platform cane_ui
         "-framework Foundation" "-framework UIKit" "-framework UniformTypeIdentifiers" "-framework OpenGLES")
     target_compile_definitions(cane_ios PUBLIC CANE_IOS=1)
+    # On-device disc extraction: the File Extractor ported to C++ (platform/extractor)
+    # plus the existing native level rebuilder, compiled as a library. The rebuilder
+    # has its own CBinaryInputStream/Vec3/... that clash with the game's, so those
+    # names are renamed for this target only.
+    set(cane_rebuilder_dir "File Extractor GUI/NativeTools/BrxRebuilder")
+    add_library(cane_extractor STATIC
+        platform/extractor/sly1_extractor.cpp
+        "${cane_rebuilder_dir}/AssetWalker.cpp"
+        "${cane_rebuilder_dir}/BinaryInputStream.cpp"
+        "${cane_rebuilder_dir}/BrxWalker.cpp"
+        "${cane_rebuilder_dir}/GeometryWalker.cpp"
+        "${cane_rebuilder_dir}/ObjectWalker.cpp"
+        "${cane_rebuilder_dir}/OptionWalker.cpp"
+        "${cane_rebuilder_dir}/SpliceWalker.cpp"
+        "${cane_rebuilder_dir}/TriangleList.cpp")
+    target_include_directories(cane_extractor PUBLIC platform/extractor)
+    target_include_directories(cane_extractor PRIVATE "File Extractor GUI" "${cane_rebuilder_dir}")
+    target_compile_features(cane_extractor PUBLIC cxx_std_17)
+    target_compile_definitions(cane_extractor PRIVATE
+        CBinaryInputStream=RbxBinaryInputStream BrxWalker=RbxBrxWalker
+        StringEncoding=RbxStringEncoding BrxSourceRegion=RbxBrxSourceRegion
+        Vec2=RbxVec2 Vec3=RbxVec3 Vec4=RbxVec4 WalkStats=RbxWalkStats
+        GeometrySummary=RbxGeometrySummary OptionKind=RbxOptionKind
+        TriangleList=RbxTriangleList)
+    target_link_libraries(cane_ios PUBLIC cane_extractor)
+
     target_link_libraries(ProjectCane PRIVATE cane_ios)
 
     # Static FFmpeg needs the system zlib; SDL2 pulls in the UIKit frameworks.
