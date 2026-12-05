@@ -153,19 +153,35 @@ bool RunDiscImportScreen(GLFWwindow* window, const std::function<std::string()>&
         glfwGetFramebufferSize(window, &framebufferWidth, &framebufferHeight);
         // The game's startup code leaves its own offscreen framebuffer bound; draw
         // into the one SDL actually shows.
+        while (glGetError() != GL_NO_ERROR) {}
         glBindFramebuffer(GL_FRAMEBUFFER, caneGetDefaultFramebuffer(window));
+        const GLenum eBind = glGetError();
         glDisable(GL_SCISSOR_TEST);
         glViewport(0, 0, framebufferWidth, framebufferHeight);
-        glClearColor(0.10f, 0.16f, 0.30f, 1.0f);
+        const bool probe = frameCount < 240; // first ~seconds: solid magenta, no UI
+        if (probe)
+            glClearColor(1.0f, 0.0f, 1.0f, 1.0f);
+        else
+            glClearColor(0.10f, 0.16f, 0.30f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
+        const GLenum eClear = glGetError();
         if (frameCount < 3 || frameCount % 300 == 0)
         {
             GLint boundFbo = -1;
             glGetIntegerv(GL_FRAMEBUFFER_BINDING, &boundFbo);
-            std::printf("[import] frame %lu fb=%dx%d fbo=%d default=%u glerr=0x%X display=%.0fx%.0f\n",
+            unsigned char px[4] = {0, 0, 0, 0};
+            glReadPixels(framebufferWidth / 2, framebufferHeight / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
+            std::printf("[import] frame %lu fb=%dx%d fbo=%d status=0x%X bindErr=0x%X clearErr=0x%X "
+                "readErr=0x%X px=%d,%d,%d,%d\n",
                 frameCount, framebufferWidth, framebufferHeight, boundFbo,
-                caneGetDefaultFramebuffer(window), glGetError(),
-                static_cast<double>(io.DisplaySize.x), static_cast<double>(io.DisplaySize.y));
+                glCheckFramebufferStatus(GL_FRAMEBUFFER), eBind, eClear, glGetError(),
+                px[0], px[1], px[2], px[3]);
+        }
+        if (probe)
+        {
+            ++frameCount;
+            glfwSwapBuffers(window);
+            continue;
         }
         ++frameCount;
 
