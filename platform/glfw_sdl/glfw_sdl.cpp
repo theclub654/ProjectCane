@@ -7,6 +7,7 @@
 #include "GLFW/glfw3.h"
 
 #include <SDL.h>
+#include <SDL_syswm.h>
 
 #ifdef __APPLE__
 #include <TargetConditionals.h>
@@ -405,6 +406,21 @@ void glfwSwapBuffers(GLFWwindow* window)
 {
     if (window != nullptr)
         SDL_GL_SwapWindow(window->window);
+}
+
+unsigned int caneGetDefaultFramebuffer(GLFWwindow* window)
+{
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    if (window == nullptr)
+        return 0;
+    SDL_SysWMinfo info;
+    SDL_VERSION(&info.version);
+    if (SDL_GetWindowWMInfo(window->window, &info) && info.subsystem == SDL_SYSWM_UIKIT)
+        return info.info.uikit.framebuffer;
+#else
+    (void)window;
+#endif
+    return 0;
 }
 
 void glfwSwapInterval(int interval)

@@ -146,8 +146,12 @@ bool RunDiscImportScreen(GLFWwindow* window, const std::function<std::string()>&
         int framebufferWidth = 0;
         int framebufferHeight = 0;
         glfwGetFramebufferSize(window, &framebufferWidth, &framebufferHeight);
+        // The game's startup code leaves its own offscreen framebuffer bound; draw
+        // into the one SDL actually shows.
+        glBindFramebuffer(GL_FRAMEBUFFER, caneGetDefaultFramebuffer(window));
+        glDisable(GL_SCISSOR_TEST);
         glViewport(0, 0, framebufferWidth, framebufferHeight);
-        glClearColor(0.04f, 0.06f, 0.11f, 1.0f);
+        glClearColor(0.10f, 0.16f, 0.30f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
 
         ImGui_ImplOpenGL3_NewFrame();

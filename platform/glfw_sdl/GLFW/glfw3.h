@@ -225,6 +225,9 @@ void glfwDestroyWindow(GLFWwindow* window);
 int glfwWindowShouldClose(GLFWwindow* window);
 void glfwMakeContextCurrent(GLFWwindow* window);
 void glfwSwapBuffers(GLFWwindow* window);
+/* Extension: the framebuffer object the platform presents (SDL on iOS draws into
+   its own FBO, not 0). Returns 0 where the default framebuffer is used. */
+unsigned int caneGetDefaultFramebuffer(GLFWwindow* window);
 void glfwSwapInterval(int interval);
 GLFWglproc glfwGetProcAddress(const char* procname);
 
