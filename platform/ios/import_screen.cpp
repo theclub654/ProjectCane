@@ -180,10 +180,14 @@ bool RunDiscImportScreen(GLFWwindow* window, const std::function<std::string()>&
         if (probe)
         {
             ++frameCount;
+            if (frameCount == 2 || frameCount == 120)
+                DumpAndFixWindows(frameCount == 2 ? "probe frame 2" : "probe frame 120");
             glfwSwapBuffers(window);
             continue;
         }
         ++frameCount;
+        if (frameCount == 2 || frameCount == 120 || frameCount == 600)
+            DumpAndFixWindows(frameCount == 2 ? "frame 2" : frameCount == 120 ? "frame 120" : "frame 600");
 
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();

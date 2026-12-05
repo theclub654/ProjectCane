@@ -10,6 +10,7 @@
 
 #include "ios_support.h"
 
+#include <cstdio>
 #include <functional>
 #include <mutex>
 #include <string>
@@ -348,5 +349,43 @@ void AckPick()
     std::lock_guard<std::mutex> lock(g_mutex);
     if (!g_state.active)
         g_state = {};
+}
+
+void DumpAndFixWindows(const char* tag)
+{
+    dispatch_block_t work = ^{
+        @autoreleasepool
+        {
+            std::printf("[windows] %s\n", tag);
+            NSMutableArray<UIWindow*>* all = [NSMutableArray array];
+            for (UIScene* scene in UIApplication.sharedApplication.connectedScenes)
+                if ([scene isKindOfClass:UIWindowScene.class])
+                    [all addObjectsFromArray:((UIWindowScene*)scene).windows];
+            for (UIWindow* w in UIApplication.sharedApplication.windows)
+                if (![all containsObject:w])
+                    [all addObject:w];
+            std::printf("[windows] scenes=%lu windows=%lu\n",
+                (unsigned long)UIApplication.sharedApplication.connectedScenes.count,
+                (unsigned long)all.count);
+            for (UIWindow* w in all)
+            {
+                NSString* root = w.rootViewController != nil ?
+                    NSStringFromClass(w.rootViewController.class) : @"(none)";
+                std::printf("[windows]  %s hidden=%d alpha=%.2f level=%.0f key=%d frame=%.0fx%.0f root=%s\n",
+                    NSStringFromClass(w.class).UTF8String, w.hidden, w.alpha, w.windowLevel,
+                    w.isKeyWindow, w.frame.size.width, w.frame.size.height, root.UTF8String);
+                const bool isSdl = [root hasPrefix:@"SDL"];
+                if (!isSdl && !w.hidden)
+                {
+                    std::printf("[windows]  hiding non-SDL window\n");
+                    w.hidden = YES;
+                }
+            }
+        }
+    };
+    if ([NSThread isMainThread])
+        work();
+    else
+        dispatch_sync(dispatch_get_main_queue(), work);
 }
 }
