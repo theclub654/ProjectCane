@@ -275,6 +275,9 @@ int glfwInit(void)
 {
     if (g_initialized)
         return GLFW_TRUE;
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#endif
     if (SDL_InitSubSystem(SDL_INIT_VIDEO | SDL_INIT_EVENTS) != 0)
     {
         SetError(1, SDL_GetError());

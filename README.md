@@ -235,7 +235,8 @@ The full audit and plan is in [`docs/IOS_PORT.md`](docs/IOS_PORT.md).
   SDL on iOS presents whatever renderbuffer is bound, so the shim rebinds SDL's
   colour renderbuffer in `glfwSwapBuffers`, and the import screen binds SDL's
   framebuffer (`caneGetDefaultFramebuffer`).
-- iOS has no console: stdout/stderr go to `Files > ProjectCane > cane_log.txt`.
+- iOS has no console: stdout/stderr go to `Files > ProjectCane > cane_log.txt`; the last 3 runs are kept (`cane_log_prev1.txt`, `cane_log_prev2.txt`) and fatal signals/uncaught exceptions are written as `[CRASH]` lines.
+- Until the ES 3.0 renderer exists, the app stops at a "renderer not ready" status screen once game data is present (instead of crashing in desktop-only GL code).
 
 ### Credits
 

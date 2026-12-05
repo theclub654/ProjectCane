@@ -274,6 +274,13 @@ void GL::InitGL()
 		glfwTerminate();
 		std::_Exit(0);
 	}
+#if CANE_GFX_BACKEND_ID == CANE_GFX_GLES3
+	// The renderer (desktop-only shaders and draw calls) is not ported to OpenGL ES
+	// yet, so continuing would crash. Show a status screen instead.
+	cane::ios::RunRendererNotReadyScreen(window);
+	glfwTerminate();
+	std::_Exit(0);
+#endif
 #endif
 
 	const float imguiOffset = g_fDebugGuiOpen ? ImGui::GetFrameHeight() : 0.0f;

@@ -438,4 +438,82 @@ bool RunDiscImportScreen(GLFWwindow* window, const std::function<std::string()>&
     io.FontGlobalScale = savedScale;
     return ready;
 }
+
+void RunRendererNotReadyScreen(GLFWwindow* window)
+{
+    if (window == nullptr)
+        return;
+    std::printf("[ready] showing renderer-not-ready screen\n");
+    ImGuiIO& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.FontGlobalScale = 1.15f;
+    bool confirmDelete = false;
+    std::string message;
+
+    while (!glfwWindowShouldClose(window))
+    {
+        glfwPollEvents();
+        int w = 0, h = 0;
+        glfwGetFramebufferSize(window, &w, &h);
+        glBindFramebuffer(GL_FRAMEBUFFER, caneGetDefaultFramebuffer(window));
+        glDisable(GL_SCISSOR_TEST);
+        glViewport(0, 0, w, h);
+        glClearColor(0.04f, 0.06f, 0.11f, 1.0f);
+        glClear(GL_COLOR_BUFFER_BIT);
+
+        ImGui_ImplOpenGL3_NewFrame();
+        ImGui_ImplGlfw_NewFrame();
+        ImGui::NewFrame();
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(48.0f, 16.0f));
+        ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
+        ImGui::SetNextWindowSize(io.DisplaySize);
+        ImGui::Begin("##ready", nullptr,
+            ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings);
+        ImGui::TextColored(ImVec4(0.96f, 0.80f, 0.25f, 1.0f), "ProjectCane");
+        ImGui::TextColored(ImVec4(0.50f, 0.90f, 0.55f, 1.0f), "Game data is installed.");
+        ImGui::Separator();
+        ImGui::TextWrapped(
+            "The iOS renderer is not finished yet: the game's shaders are written for desktop "
+            "OpenGL 4.3 and still have to be converted to OpenGL ES 3.0. The game cannot start "
+            "until that is done, so it stops here instead of crashing.");
+        ImGui::Spacing();
+        ImGui::TextWrapped("Your extracted data stays on the device (Files > ProjectCane > GameData). "
+            "Logs: Files > ProjectCane > cane_log.txt (the last 3 runs are kept).");
+        ImGui::Spacing();
+        const float buttonWidth = ImGui::GetContentRegionAvail().x;
+        if (!confirmDelete)
+        {
+            if (ImGui::Button("Delete extracted game data...", ImVec2(buttonWidth, 42.0f)))
+                confirmDelete = true;
+        }
+        else
+        {
+            ImGui::TextColored(ImVec4(1.0f, 0.6f, 0.4f, 1.0f),
+                "This deletes GameData so you can extract again. Disc images are kept.");
+            if (ImGui::Button("Yes, delete it", ImVec2(buttonWidth * 0.5f - 4.0f, 42.0f)))
+            {
+                std::error_code error;
+                for (fs::directory_iterator it(GameDataDirectory(), error), end; !error && it != end; it.increment(error))
+                {
+                    std::error_code removeError;
+                    fs::remove_all(it->path(), removeError);
+                }
+                message = "Game data deleted. Close and reopen the app to import again.";
+                confirmDelete = false;
+            }
+            ImGui::SameLine();
+            if (ImGui::Button("Cancel", ImVec2(buttonWidth * 0.5f - 4.0f, 42.0f)))
+                confirmDelete = false;
+        }
+        if (!message.empty())
+            ImGui::TextColored(ImVec4(0.50f, 0.90f, 0.55f, 1.0f), "%s", message.c_str());
+        if (ImGui::IsMouseDragging(ImGuiMouseButton_Left, 8.0f))
+            ImGui::SetScrollY(ImGui::GetScrollY() - io.MouseDelta.y);
+        ImGui::End();
+        ImGui::PopStyleVar();
+        ImGui::Render();
+        ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        glfwSwapBuffers(window);
+    }
+}
 }

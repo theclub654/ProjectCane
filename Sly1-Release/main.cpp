@@ -1,4 +1,10 @@
 #include <cstdio>
+#ifdef CANE_IOS
+#include <csignal>
+#include <exception>
+#include <filesystem>
+#include <unistd.h>
+#endif
 #include "main.h"
 #include "hide.h"
 #include "update.h"
@@ -549,11 +555,52 @@ int RunApplication(const std::vector<std::string>& arguments)
 #ifdef CANE_IOS
     {
         // iOS has no console: keep a log in Files > ProjectCane > cane_log.txt.
-        const std::string logPath = (cane::ios::DocumentsDirectory() / "cane_log.txt").string();
+        const std::filesystem::path docs = cane::ios::DocumentsDirectory();
+        // Keep the last 3 runs: cane_log.txt (this run), cane_log_prev1.txt, cane_log_prev2.txt.
+        std::error_code logError;
+        std::filesystem::remove(docs / "cane_log_prev2.txt", logError);
+        std::filesystem::rename(docs / "cane_log_prev1.txt", docs / "cane_log_prev2.txt", logError);
+        std::filesystem::rename(docs / "cane_log.txt", docs / "cane_log_prev1.txt", logError);
+        const std::string logPath = (docs / "cane_log.txt").string();
         std::freopen(logPath.c_str(), "w", stdout);
         std::freopen(logPath.c_str(), "a", stderr);
         std::setvbuf(stdout, nullptr, _IONBF, 0);
         std::setvbuf(stderr, nullptr, _IONBF, 0);
+        for (int sig : {SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGFPE, SIGTRAP})
+            std::signal(sig, [](int received)
+            {
+                const char text[] = "\n[CRASH] fatal signal received (see number below)\n";
+                (void)!write(2, text, sizeof(text) - 1);
+                char number[16];
+                int n = 0;
+                int value = received;
+                char reversed[8];
+                do { reversed[n++] = static_cast<char>('0' + value % 10); value /= 10; } while (value > 0 && n < 8);
+                for (int i = 0; i < n; ++i)
+                    number[i] = reversed[n - 1 - i];
+                number[n++] = '\n';
+                (void)!write(2, number, static_cast<size_t>(n));
+                std::signal(received, SIG_DFL);
+                std::raise(received);
+            });
+        std::set_terminate([]()
+        {
+            std::fprintf(stderr, "\n[CRASH] std::terminate called\n");
+            try
+            {
+                if (auto current = std::current_exception())
+                    std::rethrow_exception(current);
+            }
+            catch (const std::exception& ex)
+            {
+                std::fprintf(stderr, "[CRASH] uncaught exception: %s\n", ex.what());
+            }
+            catch (...)
+            {
+                std::fprintf(stderr, "[CRASH] uncaught non-standard exception\n");
+            }
+            std::abort();
+        });
         std::printf("ProjectCane iOS start\n");
     }
 #endif

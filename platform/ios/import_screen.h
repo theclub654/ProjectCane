@@ -17,4 +17,9 @@ constexpr bool kDiscExtractionAvailable = true;
 // must be called after the window, GL context and ImGui are initialized.
 // Returns true when data is ready, false if the user closed the app.
 bool RunDiscImportScreen(GLFWwindow* window, const std::function<std::string()>& detectGameData);
+
+// Shown once game data exists but the renderer cannot run on OpenGL ES yet.
+// Offers to delete the extracted data (to import again). Runs until the window
+// is closed.
+void RunRendererNotReadyScreen(GLFWwindow* window);
 }
