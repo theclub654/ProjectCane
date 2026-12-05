@@ -1,3 +1,4 @@
+#include <cstdio>
 #include "main.h"
 #include "hide.h"
 #include "update.h"
@@ -545,6 +546,17 @@ void ShutdownLiveResizeWindowProc()
 
 int RunApplication(const std::vector<std::string>& arguments)
 {
+#ifdef CANE_IOS
+    {
+        // iOS has no console: keep a log in Files > ProjectCane > cane_log.txt.
+        const std::string logPath = (cane::ios::DocumentsDirectory() / "cane_log.txt").string();
+        std::freopen(logPath.c_str(), "w", stdout);
+        std::freopen(logPath.c_str(), "a", stderr);
+        std::setvbuf(stdout, nullptr, _IONBF, 0);
+        std::setvbuf(stderr, nullptr, _IONBF, 0);
+        std::printf("ProjectCane iOS start\n");
+    }
+#endif
     InstallRuntimeErrorHandlers();
     try
     {

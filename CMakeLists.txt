@@ -127,6 +127,10 @@ else()
     message(FATAL_ERROR "Unknown CANE_GFX_BACKEND '${CANE_GFX_BACKEND}' (use GL43, GLES3 or METAL)")
 endif()
 target_compile_definitions(cane_platform INTERFACE CANE_GFX_BACKEND_ID=${_cane_gfx_id})
+if(CANE_GFX_BACKEND STREQUAL "GLES3")
+    # ImGui must use the ES 3 headers/entry points; its desktop loader cannot open GL on iOS.
+    target_compile_definitions(cane_platform INTERFACE IMGUI_IMPL_OPENGL_ES3)
+endif()
 message(STATUS "Graphics backend: ${CANE_GFX_BACKEND}")
 
 set(imgui_root "${CMAKE_CURRENT_SOURCE_DIR}/Libraries/include/imgui")
@@ -254,7 +258,7 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     set_source_files_properties(platform/ios/ios_support.mm PROPERTIES
         COMPILE_OPTIONS "-fobjc-arc")
     target_link_libraries(cane_ios PUBLIC cane_platform cane_ui
-        "-framework Foundation" "-framework UIKit" "-framework UniformTypeIdentifiers")
+        "-framework Foundation" "-framework UIKit" "-framework UniformTypeIdentifiers" "-framework OpenGLES")
     target_compile_definitions(cane_ios PUBLIC CANE_IOS=1)
     target_link_libraries(ProjectCane PRIVATE cane_ios)
 
