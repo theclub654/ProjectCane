@@ -183,7 +183,7 @@ bool RunDiscImportScreen(GLFWwindow* window, const std::function<std::string()>&
     const char* savedIni = io.IniFilename;
     const float savedScale = io.FontGlobalScale;
     io.IniFilename = nullptr;
-    io.FontGlobalScale = 1.5f;
+    io.FontGlobalScale = 1.15f;
 
     using Clock = std::chrono::steady_clock;
     std::vector<DiscEntry> discs = FindDiscs();
@@ -317,8 +317,8 @@ bool RunDiscImportScreen(GLFWwindow* window, const std::function<std::string()>&
         ImGui_ImplGlfw_NewFrame();
         ImGui::NewFrame();
 
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(56.0f, 28.0f));
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(10.0f, 10.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(48.0f, 16.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(8.0f, 6.0f));
         ImGui::SetNextWindowPos(ImVec2(0.0f, 0.0f));
         ImGui::SetNextWindowSize(io.DisplaySize);
         ImGui::Begin("##import", nullptr,
@@ -330,7 +330,7 @@ bool RunDiscImportScreen(GLFWwindow* window, const std::function<std::string()>&
         ImGui::Separator();
 
         const float buttonWidth = ImGui::GetContentRegionAvail().x;
-        const ImVec2 bigButton(buttonWidth, 52.0f);
+        const ImVec2 bigButton(buttonWidth, 42.0f);
 
         ImGui::TextColored(ImVec4(0.55f, 0.80f, 1.0f, 1.0f), "1. Import extracted game data");
         ImGui::TextWrapped(
@@ -420,6 +420,10 @@ bool RunDiscImportScreen(GLFWwindow* window, const std::function<std::string()>&
                                               : ImVec4(0.50f, 0.90f, 0.55f, 1.0f),
                 "%s", message.c_str());
         }
+
+        // Touch scrolling: ImGui only scrolls with a wheel, so drag the content.
+        if (ImGui::IsMouseDragging(ImGuiMouseButton_Left, 8.0f))
+            ImGui::SetScrollY(ImGui::GetScrollY() - io.MouseDelta.y);
 
         ImGui::End();
         ImGui::PopStyleVar(2);
