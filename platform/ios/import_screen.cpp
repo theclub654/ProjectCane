@@ -83,10 +83,15 @@ std::string FormatSize(std::uintmax_t bytes)
 
 bool RunDiscImportScreen(GLFWwindow* window, const std::function<std::string()>& detectGameData)
 {
+    std::printf("[import] enter, window=%p\n", static_cast<void*>(window));
     if (window == nullptr)
         return false;
     if (!detectGameData().empty())
+    {
+        std::printf("[import] game data already present, skipping\n");
         return true;
+    }
+    unsigned long frameCount = 0;
 
     // The game uses the same ImGui context afterwards, so restore what we change.
     ImGuiIO& io = ImGui::GetIO();
@@ -153,6 +158,16 @@ bool RunDiscImportScreen(GLFWwindow* window, const std::function<std::string()>&
         glViewport(0, 0, framebufferWidth, framebufferHeight);
         glClearColor(0.10f, 0.16f, 0.30f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
+        if (frameCount < 3 || frameCount % 300 == 0)
+        {
+            GLint boundFbo = -1;
+            glGetIntegerv(GL_FRAMEBUFFER_BINDING, &boundFbo);
+            std::printf("[import] frame %lu fb=%dx%d fbo=%d default=%u glerr=0x%X display=%.0fx%.0f\n",
+                frameCount, framebufferWidth, framebufferHeight, boundFbo,
+                caneGetDefaultFramebuffer(window), glGetError(),
+                static_cast<double>(io.DisplaySize.x), static_cast<double>(io.DisplaySize.y));
+        }
+        ++frameCount;
 
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplGlfw_NewFrame();
@@ -248,6 +263,7 @@ bool RunDiscImportScreen(GLFWwindow* window, const std::function<std::string()>&
         glfwSwapBuffers(window);
     }
 
+    std::printf("[import] leaving, ready=%d after %lu frames\n", ready ? 1 : 0, frameCount);
     io.IniFilename = savedIni;
     io.FontGlobalScale = savedScale;
     return ready;
