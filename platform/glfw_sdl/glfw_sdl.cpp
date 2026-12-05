@@ -8,6 +8,12 @@
 
 #include <SDL.h>
 #include <SDL_syswm.h>
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#if TARGET_OS_IPHONE
+#include <OpenGLES/ES3/gl.h>
+#endif
+#endif
 
 #ifdef __APPLE__
 #include <TargetConditionals.h>
@@ -404,8 +410,16 @@ void glfwMakeContextCurrent(GLFWwindow* window)
 
 void glfwSwapBuffers(GLFWwindow* window)
 {
-    if (window != nullptr)
-        SDL_GL_SwapWindow(window->window);
+    if (window == nullptr)
+        return;
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    // SDL presents whichever renderbuffer is bound. Game code binds its own
+    // (depth) renderbuffers, so rebind the one the screen shows before presenting.
+    const unsigned int colorbuffer = caneGetDefaultColorbuffer(window);
+    if (colorbuffer != 0)
+        glBindRenderbuffer(GL_RENDERBUFFER, colorbuffer);
+#endif
+    SDL_GL_SwapWindow(window->window);
 }
 
 unsigned int caneGetDefaultFramebuffer(GLFWwindow* window)
