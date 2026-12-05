@@ -439,7 +439,7 @@ bool RunDiscImportScreen(GLFWwindow* window, const std::function<std::string()>&
     return ready;
 }
 
-void RunRendererNotReadyScreen(GLFWwindow* window)
+void RunRendererNotReadyScreen(GLFWwindow* window, const char* errorDetail)
 {
     if (window == nullptr)
         return;
@@ -472,10 +472,15 @@ void RunRendererNotReadyScreen(GLFWwindow* window)
         ImGui::TextColored(ImVec4(0.96f, 0.80f, 0.25f, 1.0f), "ProjectCane");
         ImGui::TextColored(ImVec4(0.50f, 0.90f, 0.55f, 1.0f), "Game data is installed.");
         ImGui::Separator();
-        ImGui::TextWrapped(
-            "The iOS renderer is not finished yet: the game's shaders are written for desktop "
-            "OpenGL 4.3 and still have to be converted to OpenGL ES 3.0. The game cannot start "
-            "until that is done, so it stops here instead of crashing.");
+        if (errorDetail != nullptr)
+        {
+            ImGui::TextColored(ImVec4(1.0f, 0.55f, 0.45f, 1.0f), "The game stopped with an error:");
+            ImGui::TextWrapped("%s", errorDetail);
+            ImGui::Spacing();
+            ImGui::TextWrapped("Please send Files > ProjectCane > cane_log.txt so this can be fixed.");
+        }
+        else
+            ImGui::TextWrapped("The game could not be started.");
         ImGui::Spacing();
         ImGui::TextWrapped("Your extracted data stays on the device (Files > ProjectCane > GameData). "
             "Logs: Files > ProjectCane > cane_log.txt (the last 3 runs are kept).");

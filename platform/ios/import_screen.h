@@ -21,5 +21,6 @@ bool RunDiscImportScreen(GLFWwindow* window, const std::function<std::string()>&
 // Shown once game data exists but the renderer cannot run on OpenGL ES yet.
 // Offers to delete the extracted data (to import again). Runs until the window
 // is closed.
-void RunRendererNotReadyScreen(GLFWwindow* window);
+// Status screen shown when the game cannot start. `errorDetail` (optional) is shown to the user.
+void RunRendererNotReadyScreen(GLFWwindow* window, const char* errorDetail = nullptr);
 }

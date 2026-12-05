@@ -4,6 +4,7 @@
 #include <exception>
 #include <filesystem>
 #include <unistd.h>
+#include "ios/import_screen.h"
 #endif
 #include "main.h"
 #include "hide.h"
@@ -643,11 +644,17 @@ int RunApplication(const std::vector<std::string>& arguments)
 	catch (const std::exception& exception)
 	{
 		ReportFatalRuntimeError(exception.what());
+#ifdef CANE_IOS
+		cane::ios::RunRendererNotReadyScreen(g_gl.window, exception.what());
+#endif
 		return EXIT_FAILURE;
 	}
 	catch (...)
 	{
 		ReportFatalRuntimeError("Unknown C++ exception");
+#ifdef CANE_IOS
+		cane::ios::RunRendererNotReadyScreen(g_gl.window, "Unknown C++ exception");
+#endif
 		return EXIT_FAILURE;
 	}
 }

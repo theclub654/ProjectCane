@@ -172,6 +172,10 @@ endif()
 
 add_executable(ProjectCane ${game_sources} "${imgui_root}/imgui_demo.cpp")
 target_link_libraries(ProjectCane PRIVATE cane_ui Threads::Threads SDL2::SDL2)
+if(CANE_GFX_BACKEND STREQUAL "GLES3")
+    # OpenGL ES 3.0 emulation of the desktop renderer's SSBO / base-vertex calls.
+    target_sources(ProjectCane PRIVATE platform/gfx/gles_compat.cpp)
+endif()
 target_compile_definitions(ProjectCane PRIVATE
     CANE_PORTABLE_SHADERS
     _CRT_SECURE_NO_WARNINGS
@@ -184,7 +188,8 @@ endif()
 
 file(MAKE_DIRECTORY "${CMAKE_BINARY_DIR}/generated")
 file(GLOB shader_inputs CONFIGURE_DEPENDS
-    "Sly1-Release/*.vert" "Sly1-Release/*.frag" "Sly1-Release/*.geom")
+    "Sly1-Release/*.vert" "Sly1-Release/*.frag" "Sly1-Release/*.geom"
+    "Sly1-Release/es/*.vert" "Sly1-Release/es/*.frag" "Sly1-Release/es/*.geom")
 add_custom_command(
     OUTPUT "${CMAKE_BINARY_DIR}/generated/embedded_shaders.h"
     COMMAND ${CMAKE_COMMAND}

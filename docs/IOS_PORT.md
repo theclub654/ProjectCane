@@ -85,19 +85,35 @@ sources are compiled into a library with its colliding class names renamed
 Japanese need the separate `PalExtractor` sources (same class names again, so
 they need the same renaming treatment) and are not wired in.
 
-### ES 3.0: what is left
+### ES 3.0: how it works
 
-Measured on the current code: 137 distinct GL functions, about 1,700 call sites
-across 30 files, mostly buffers, VAOs, uniforms, blending, depth and
-framebuffers (all valid in ES 3.0). The blockers are narrow:
+Measured on the original code: 137 distinct GL functions, about 1,700 call sites
+across 30 files, mostly valid in ES 3.0. The narrow blockers were handled like this:
 
-1. `std430` shader storage buffers in `glob.vert`, `glob.frag`,
-   `celborder.vert`, `dysh.vert` (data textures or uniform blocks).
-2. The cached-lighting buffer in `glob.vert` is written by the shader.
-3. 10 uses of `glDrawElementsBaseVertex`.
-4. All 15 shaders use `#version 430 core`.
-5. iOS renders into SDL's framebuffer, not framebuffer 0.
-6. Anything else the iOS compiler reports (desktop-only enums and functions).
+1. **Shaders.** `tools/es_shaders/convert.py` generates ES 3.00 versions of the 14
+   shaders into `Sly1-Release/es/` (embedded as `es/<name>`, loaded automatically on
+   the GLES3 backend). Re-run it after editing a desktop shader.
+2. **SSBOs.** ES 3.0 has none. `platform/gfx/gles_compat.*` keeps each SSBO as a CPU
+   shadow copy mirrored into an RGBA32I texture (1024 texels wide, bit-exact) that
+   the ES shaders read with `texelFetch`. Slot N is sampler `ssboTexN` on texture
+   unit 16+N. Dirty ranges are uploaded just before a draw that uses the slot.
+3. **Cached lighting** (shader-written buffer): not possible without SSBOs, so a baked
+   vertex recomputes its static light every frame.
+4. **`glDrawElementsBaseVertex` / `...InstancedBaseInstance`.** Emulated by re-pointing
+   the vertex attributes; `glob.vert` gets the base vertex in `cane_baseVertex` so
+   `gl_VertexID` keeps its desktop meaning.
+5. **Framebuffer 0** maps to SDL's framebuffer; `glfwSwapBuffers` presents SDL's colorbuffer.
+6. **BC1/BC3 textures**: Apple GPUs have no S3TC, so `shd.cpp` decodes them to RGBA8
+   on load (`platform/gfx/bc_decode.h`).
+7. **glad** gates functions by desktop version; `cane_gles_load_glad` reports 4.3 while
+   loading so ES 3.0 functions such as `glVertexAttribDivisor` are loaded.
+8. Desktop-only calls (`glPolygonMode`, `glPointSize`, `glMemoryBarrier`, ...) are
+   shims in `gles_compat.cpp`.
+
+Tests (Linux, Mesa's software GLES 3.2): `tools/es_shaders/validate_es.cpp` compiles
+and links every shader pair, `test_ssbo_textures.cpp` checks the std430 decoding,
+`test_compat.cpp` runs the compat layer. If the game fails to start, a status screen
+shows the error and `cane_log.txt` has the details.
 
 ### Metal: groundwork and plan
 

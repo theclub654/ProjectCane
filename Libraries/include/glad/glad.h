@@ -4733,3 +4733,7 @@ GLAPI int GLAD_GL_ARB_multi_draw_indirect;
 #endif
 
 #endif
+
+#if defined(CANE_GFX_BACKEND_ID) && CANE_GFX_BACKEND_ID == 2
+#include <gfx/gles_compat.h>
+#endif

@@ -164,12 +164,20 @@ void GL::InitGL()
 	glfwSetMouseButtonCallback(window, MOUSE::MouseButtonCallback);
 	glfwSetScrollCallback(window, MOUSE::MouseWheelCallback);
 
+#if CANE_GFX_BACKEND_ID == CANE_GFX_GLES3
+	if (!cane_gles_load_glad((GLADloadproc)glfwGetProcAddress))
+#else
 	if (!gladLoadGLLoader((GLADloadproc)glfwGetProcAddress))
+#endif
 	{
 		ReportRuntimeError("Graphics",
 			"GLAD could not load the required OpenGL functions. Update the graphics driver and verify OpenGL 4.3 support.");
 		throw std::runtime_error("OpenGL function loading failed.");
 	}
+
+#if CANE_GFX_BACKEND_ID == CANE_GFX_GLES3
+	cane_gles_init(caneGetDefaultFramebuffer(window));
+#endif
 
 	// GLFW window dimensions are logical screen coordinates and can differ
 	// from the drawable pixel dimensions on a DPI-scaled display. Initialize
@@ -274,13 +282,6 @@ void GL::InitGL()
 		glfwTerminate();
 		std::_Exit(0);
 	}
-#if CANE_GFX_BACKEND_ID == CANE_GFX_GLES3
-	// The renderer (desktop-only shaders and draw calls) is not ported to OpenGL ES
-	// yet, so continuing would crash. Show a status screen instead.
-	cane::ios::RunRendererNotReadyScreen(window);
-	glfwTerminate();
-	std::_Exit(0);
-#endif
 #endif
 
 	const float imguiOffset = g_fDebugGuiOpen ? ImGui::GetFrameHeight() : 0.0f;

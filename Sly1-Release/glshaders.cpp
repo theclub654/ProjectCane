@@ -1,4 +1,5 @@
 #include "glshaders.h"
+#include "gfx/backend.h"
 #include <limits>
 
 namespace
@@ -85,7 +86,12 @@ namespace
 	std::string GetEmbeddedShaderSource(const char* filename)
 	{
 		#ifdef CANE_PORTABLE_SHADERS
+		#if CANE_GFX_BACKEND_ID == CANE_GFX_GLES3
+		// OpenGL ES 3.0 variants (tools/es_shaders/convert.py) live under "es/".
+		return CaneEmbeddedShader(std::string("es/") + filename);
+		#else
 		return CaneEmbeddedShader(filename);
+		#endif
 		#else
 		const int resourceId = ShaderResourceId(filename);
 		if (resourceId == 0)
@@ -238,6 +244,12 @@ void GLSHADER::Init(const char* vertexFile, const char* geometryFile, const char
 	if (fragmentFile != NULL)
 		glDeleteShader(fragmentShader);
 
+#if CANE_GFX_BACKEND_ID == CANE_GFX_GLES3
+	// ES 3.0 has no layout(binding) and no SSBOs: bind uniform blocks by name and
+	// point the SSBO-emulation samplers at their texture units.
+	cane_gles_register_program(ID);
+	InvalidateShaderProgramCache();
+#endif
 }
 
 void GLSHADER::Use()
