@@ -225,6 +225,11 @@ void RunGameFrame()
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
 
+#ifdef CANE_IOS
+    using PerfClock = std::chrono::steady_clock;
+    const auto perfT0 = PerfClock::now();
+    auto perfT1 = perfT0, perfT2 = perfT0, perfT3 = perfT0;
+#endif
     g_joy.Update(g_gl.window);
     RenderMenuGui(g_psw);
 
@@ -238,6 +243,9 @@ void RunGameFrame()
         MarkClockTick(&g_clock);
         UpdateCodes();
         UpdateSw(g_psw, g_clock.dt);
+#ifdef CANE_IOS
+        perfT1 = PerfClock::now();
+#endif
 
         if (g_fRenderModels == true)
         {
@@ -245,6 +253,9 @@ void RunGameFrame()
             RenderUi(&g_ui);
             DrawSw(g_psw, g_pcm);
         }
+#ifdef CANE_IOS
+        perfT2 = PerfClock::now();
+#endif
 
         if (g_fRenderCollision == true)
 		{
@@ -256,6 +267,9 @@ void RunGameFrame()
 
         DrawUi(&g_ui);
     }
+#ifdef CANE_IOS
+    perfT3 = PerfClock::now();
+#endif
 
     if (g_fMsaa)
     {
@@ -307,26 +321,30 @@ void RunGameFrame()
     {
         // Frame timing log (every 120 frames) to find what limits the frame rate.
         static auto s_windowStart = perfBeforeSwap;
-        static double s_cpuMs = 0, s_swapMs = 0, s_worstMs = 0;
+        static double s_cpuMs = 0, s_swapMs = 0, s_worstMs = 0, s_simMs = 0, s_rendMs = 0, s_uiMs = 0;
         static int s_frames = 0;
         static auto s_frameStart = perfBeforeSwap;
         const auto perfEnd = std::chrono::steady_clock::now();
         auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
         s_cpuMs += ms(s_frameStart, perfBeforeSwap);
         s_swapMs += ms(perfBeforeSwap, perfAfterSwap);
+        s_simMs += ms(perfT0, perfT1);
+        s_rendMs += ms(perfT1, perfT2);
+        s_uiMs += ms(perfT2, perfT3);
         s_worstMs = std::max(s_worstMs, ms(s_frameStart, perfEnd));
         s_frameStart = perfEnd;
         if (++s_frames >= 120)
         {
             const double total = ms(s_windowStart, perfEnd);
             std::cout << "[perf] fps=" << (s_frames * 1000.0 / total) << " frame_ms=" << total / s_frames
-                << " cpu_ms=" << s_cpuMs / s_frames << " swap_ms=" << s_swapMs / s_frames
+                << " cpu_ms=" << s_cpuMs / s_frames << " sim_ms=" << s_simMs / s_frames << " render_ms=" << s_rendMs / s_frames
+                << " ui_ms=" << s_uiMs / s_frames << " swap_ms=" << s_swapMs / s_frames
                 << " worst_ms=" << s_worstMs << " target=" << g_targetFrameRate
                 << " res=" << g_gl.renderWidth << "x" << g_gl.renderHeight
                 << " msaa=" << (g_fMsaa ? g_msaaSamples : 0) << ' ';
             cane_gles_log_frame_stats(s_frames);
             std::cout << std::endl;
-            s_frames = 0; s_cpuMs = s_swapMs = s_worstMs = 0; s_windowStart = perfEnd;
+            s_frames = 0; s_cpuMs = s_swapMs = s_worstMs = s_simMs = s_rendMs = s_uiMs = 0; s_windowStart = perfEnd;
         }
     }
 #endif
