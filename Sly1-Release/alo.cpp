@@ -1,4 +1,5 @@
 #include "alo.h"
+#include "cane_trace.h"
 #include "hide.h"
 #include "render.h"
 #include "target.h"
@@ -3086,6 +3087,7 @@ void PauseAloActla(ALO* palo)
 
 void StartAloSound(ALO* palo, SFXID sfxid, float sStart, float sFull, float uVol, LM* plmRepeat)
 {
+	CANE_TRACE("sound sfxid=%d on %s", static_cast<int>(sfxid), palo->pchzName ? palo->pchzName : "?");
 	EnsureAloSfx(palo);
 
 	SFX* psfx = palo->psfx.get();

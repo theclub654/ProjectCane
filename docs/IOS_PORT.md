@@ -142,3 +142,12 @@ Start) in navy and gold. It is exposed as a virtual gamepad from `Input.cpp`, so
 game's own bindings apply (Cross=A, Circle=B, Square=X, Triangle=Y). It hides itself
 when a real controller is connected; the small gold button at the top centre hides or
 shows it. Hit-testing is covered by a Linux test of `TouchControlsUpdate`.
+
+## Script trace (debugging)
+
+Off by default. Create an empty file named `trace_scripts.txt` in Files > On My
+iPhone > ProjectCane, then relaunch the game. `cane_log.txt` then gets `[trace]`
+lines (with the frame number) for object messages (`msg <id> -> <object>`),
+sounds started on objects, and animation (aseg) start, event, retract and remove.
+On desktop set `CANE_TRACE=1` instead. Output stops after 60,000 lines per run.
+Delete the file to turn it off. Source: `Sly1-Release/cane_trace.h`.

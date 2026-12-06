@@ -1,4 +1,5 @@
 #include "asega.h"
+#include "cane_trace.h"
 #include "actseg.h"
 #include "acp.h"
 #include "sm.h"
@@ -40,6 +41,7 @@ void* GetAsegaPaseg(ASEGA* pasega)
 
 void SetAsegaPaseg(ASEGA* pasega, ASEG* pasega1)
 {
+    CANE_TRACE("asega start aseg=%s", pasega1 && ((ALO*)pasega1)->pchzName ? ((ALO*)pasega1)->pchzName : "?");
     pasega->paseg = pasega1;
 }
 
@@ -134,6 +136,8 @@ void HandleAsegaEvent(ASEGA* pasega, EA* pea, int* pfRetracted)
             [pea](const EA& ea) { return &ea == pea; });
 
     ALO* paloRoot = pasega->paloRoot ? pasega->paloRoot : (ALO*)paseg;
+    CANE_TRACE("asega event type=%d t=%.3f aseg=%s root=%s", static_cast<int>(pea->eatyp), pea->tLocal,
+        ((ALO*)paseg)->pchzName ? ((ALO*)paseg)->pchzName : "?", paloRoot->pchzName ? paloRoot->pchzName : "?");
 
     switch (pea->eatyp)
     {
@@ -890,6 +894,7 @@ void HandleAsegaEvents(ASEGA* pasega, ASEG* paseg, int* pfRetracted)
 
 void RemoveAsega(ASEGA* pasega)
 {
+    CANE_TRACE("asega remove aseg=%s", ((ALO*)pasega->paseg)->pchzName ? ((ALO*)pasega->paseg)->pchzName : "?");
     SW* psw = pasega->paseg->psw;
 
     RemoveDlEntry(&psw->dlAsegaPending, pasega);
@@ -898,6 +903,7 @@ void RemoveAsega(ASEGA* pasega)
 
 void RetractAsega(ASEGA* pasega)
 {
+    CANE_TRACE("asega retract aseg=%s", ((ALO*)pasega->paseg)->pchzName ? ((ALO*)pasega->paseg)->pchzName : "?");
     ASEG* paseg = pasega->paseg;
     SW* psw = paseg->psw;
     for (EA& ea : paseg->aeaRetract)

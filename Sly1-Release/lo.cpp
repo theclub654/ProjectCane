@@ -1,4 +1,5 @@
 #include "lo.h"
+#include "cane_trace.h"
 #include "alo.h"
 #include "game.h"
 #include "spliceobj.h"
@@ -156,6 +157,8 @@ LO* PloCloneLo(LO* plo, SW* psw, ALO* paloParent)
 
 void SendLoMessage(LO* plo, MSGID msgid, void* pv)
 {
+	if (msgid != MSGID_translated && msgid != MSGID_rotated)
+		CANE_TRACE("msg %d -> %s", static_cast<int>(msgid), plo->pchzName ? plo->pchzName : "?");
 	if (plo->pvtlo->pfnHandleLoMessage != nullptr)
 		plo->pvtlo->pfnHandleLoMessage(plo, msgid, pv);
 
