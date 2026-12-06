@@ -3087,7 +3087,7 @@ void PauseAloActla(ALO* palo)
 
 void StartAloSound(ALO* palo, SFXID sfxid, float sStart, float sFull, float uVol, LM* plmRepeat)
 {
-	CANE_TRACE("sound sfxid=%d on %s", static_cast<int>(sfxid), palo->pchzName ? palo->pchzName : "?");
+	CANE_TRACE("sound sfxid=%d on oid=%d %s", static_cast<int>(sfxid), static_cast<int>(palo->oid), palo->pchzName ? palo->pchzName : "");
 	EnsureAloSfx(palo);
 
 	SFX* psfx = palo->psfx.get();

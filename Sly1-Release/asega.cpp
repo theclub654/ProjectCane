@@ -41,7 +41,7 @@ void* GetAsegaPaseg(ASEGA* pasega)
 
 void SetAsegaPaseg(ASEGA* pasega, ASEG* pasega1)
 {
-    CANE_TRACE("asega start aseg=%s", pasega1 && ((ALO*)pasega1)->pchzName ? ((ALO*)pasega1)->pchzName : "?");
+    CANE_TRACE("asega set aseg oid=%d", pasega1 ? static_cast<int>(((ALO*)pasega1)->oid) : -1);
     pasega->paseg = pasega1;
 }
 
@@ -136,8 +136,8 @@ void HandleAsegaEvent(ASEGA* pasega, EA* pea, int* pfRetracted)
             [pea](const EA& ea) { return &ea == pea; });
 
     ALO* paloRoot = pasega->paloRoot ? pasega->paloRoot : (ALO*)paseg;
-    CANE_TRACE("asega event type=%d t=%.3f aseg=%s root=%s", static_cast<int>(pea->eatyp), pea->tLocal,
-        ((ALO*)paseg)->pchzName ? ((ALO*)paseg)->pchzName : "?", paloRoot->pchzName ? paloRoot->pchzName : "?");
+    CANE_TRACE("asega event type=%d t=%.3f aseg oid=%d root oid=%d", static_cast<int>(pea->eatyp), pea->tLocal,
+        static_cast<int>(((ALO*)paseg)->oid), static_cast<int>(paloRoot->oid));
 
     switch (pea->eatyp)
     {
@@ -248,6 +248,7 @@ void HandleAsegaEvent(ASEGA* pasega, EA* pea, int* pfRetracted)
         {
             const bool fShow = (pea->eatyp == EATYP_ShowObject) ^ fReverse;
             ALO* palo = static_cast<ALO*>(PloFindSwObject(psw, 260, pea->showhide.oid, paloRoot));
+            CANE_TRACE("%s oid=%d found=%d dt=%.2f", fShow ? "show" : "hide", static_cast<int>(pea->showhide.oid), palo != nullptr ? 1 : 0, pea->showhide.dt);
 
             if (!palo)
                 break;
@@ -571,6 +572,7 @@ void HandleAsegaEvent(ASEGA* pasega, EA* pea, int* pfRetracted)
             msg.pasega = pasega;
             msg.tLocal = pea->tLocal;
             msg.label = pea->label.oidLabel;
+            CANE_TRACE("label oid=%d", static_cast<int>(pea->label.oidLabel));
 
             SendAsegaMessage(pasega, MSGID_label, &msg);
             break;
@@ -894,7 +896,7 @@ void HandleAsegaEvents(ASEGA* pasega, ASEG* paseg, int* pfRetracted)
 
 void RemoveAsega(ASEGA* pasega)
 {
-    CANE_TRACE("asega remove aseg=%s", ((ALO*)pasega->paseg)->pchzName ? ((ALO*)pasega->paseg)->pchzName : "?");
+    CANE_TRACE("asega remove aseg oid=%d", static_cast<int>(((ALO*)pasega->paseg)->oid));
     SW* psw = pasega->paseg->psw;
 
     RemoveDlEntry(&psw->dlAsegaPending, pasega);
@@ -903,7 +905,7 @@ void RemoveAsega(ASEGA* pasega)
 
 void RetractAsega(ASEGA* pasega)
 {
-    CANE_TRACE("asega retract aseg=%s", ((ALO*)pasega->paseg)->pchzName ? ((ALO*)pasega->paseg)->pchzName : "?");
+    CANE_TRACE("asega retract aseg oid=%d", static_cast<int>(((ALO*)pasega->paseg)->oid));
     ASEG* paseg = pasega->paseg;
     SW* psw = paseg->psw;
     for (EA& ea : paseg->aeaRetract)

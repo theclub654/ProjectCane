@@ -158,7 +158,7 @@ LO* PloCloneLo(LO* plo, SW* psw, ALO* paloParent)
 void SendLoMessage(LO* plo, MSGID msgid, void* pv)
 {
 	if (msgid != MSGID_translated && msgid != MSGID_rotated)
-		CANE_TRACE("msg %d -> %s", static_cast<int>(msgid), plo->pchzName ? plo->pchzName : "?");
+		CANE_TRACE("msg %d -> oid=%d %s", static_cast<int>(msgid), static_cast<int>(plo->oid), plo->pchzName ? plo->pchzName : "");
 	if (plo->pvtlo->pfnHandleLoMessage != nullptr)
 		plo->pvtlo->pfnHandleLoMessage(plo, msgid, pv);
 

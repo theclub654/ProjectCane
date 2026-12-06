@@ -1,4 +1,5 @@
 #include "aseg.h"
+#include "cane_trace.h"
 #include "asega.h"
 #include "acp.h"
 #include "acr.h"
@@ -519,6 +520,7 @@ void PostAsegLoadCallback(ASEG* paseg, MSGID msgid, void* pvData)
 
 void ApplyAsegOvr(ASEG* paseg, ALO* paloAsegRoot, int covr, OVR* aovr, float tLocal, float svtLocal, GRFAPL grfapl, ASEGA** ppasega)
 {
+    CANE_TRACE("apply aseg oid=%d root oid=%d t=%.3f svt=%.3f", static_cast<int>(((ALO*)paseg)->oid), paloAsegRoot ? static_cast<int>(paloAsegRoot->oid) : -1, tLocal, svtLocal);
     SW* psw = paseg->psw;
     ASEGA* pasega = PasegaNew(psw);
 
