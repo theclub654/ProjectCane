@@ -22,6 +22,8 @@ struct FrameStats
     unsigned long long draws = 0, uploads = 0, uploadBytes = 0, allocs = 0, rePoints = 0;
 };
 FrameStats g_stats;
+GLfloat g_depthRange[2];
+bool g_depthRangeKnown = false;
 
 // ---------------------------------------------------------------- SSBO emulation
 struct SsboBuffer
@@ -677,10 +679,22 @@ void cane_glGetTexLevelParameteriv(GLenum target, GLint level, GLenum pname, GLi
 }
 
 // -------------------------------------------------------- desktop-only shims
-void cane_glDepthRange(double nearVal, double farVal) { glad_glDepthRangef(static_cast<GLfloat>(nearVal), static_cast<GLfloat>(farVal)); }
+void cane_glDepthRange(double nearVal, double farVal)
+{
+    const GLfloat n = static_cast<GLfloat>(nearVal), f = static_cast<GLfloat>(farVal);
+    if (g_depthRangeKnown && g_depthRange[0] == n && g_depthRange[1] == f) return;
+    g_depthRange[0] = n; g_depthRange[1] = f; g_depthRangeKnown = true;
+    glad_glDepthRangef(n, f);
+}
 void cane_glClearDepth(double depth) { glad_glClearDepthf(static_cast<GLfloat>(depth)); }
 void cane_glGetDoublev(GLenum pname, double* data)
 {
+    if (pname == GL_DEPTH_RANGE)
+    {
+        if (!g_depthRangeKnown) { glad_glGetFloatv(pname, g_depthRange); g_depthRangeKnown = true; }
+        data[0] = g_depthRange[0]; data[1] = g_depthRange[1];
+        return;
+    }
     GLfloat values[4] = {};
     glad_glGetFloatv(pname, values);
     const int count = pname == GL_DEPTH_RANGE ? 2 : 4;
@@ -703,6 +717,145 @@ void cane_glGetFloatv(GLenum pname, GLfloat* data)
     glad_glGetFloatv(pname, data);
 }
 
+
+// ---------------------------------------------------------------- state cache
+// Apple's GL layer can stall the pipeline on glGet*/glIsEnabled, and the game
+// queries state while drawing text and UI. Track state set through the wrappers
+// and answer from the shadow copy; unknown state is queried once.
+namespace
+{
+struct CapEntry { GLenum cap; int val; };
+CapEntry g_caps[32];
+int g_capCount = 0;
+GLint g_scissor[4]; bool g_scissorKnown = false;
+GLint g_viewport[4]; bool g_viewportKnown = false;
+GLint g_depthFunc = -1, g_depthMask = -1;
+GLint g_colorMask[4] = {-1, -1, -1, -1};
+GLint g_blend[6] = {-1, -1, -1, -1, -1, -1}; // srcRGB dstRGB srcA dstA eqRGB eqA
+GLint g_stencil[7] = {-1, -1, -1, -1, -1, -1, -1}; // func ref valueMask writeMask fail zfail zpass
+
+CapEntry* FindCap(GLenum cap)
+{
+    for (int i = 0; i < g_capCount; ++i)
+        if (g_caps[i].cap == cap) return &g_caps[i];
+    if (g_capCount >= 32) return nullptr;
+    g_caps[g_capCount] = { cap, -1 };
+    return &g_caps[g_capCount++];
+}
+
+bool CacheGetInteger(GLenum pname, GLint* data)
+{
+    switch (pname)
+    {
+    case GL_SCISSOR_BOX:
+        if (!g_scissorKnown) { glad_glGetIntegerv(pname, g_scissor); g_scissorKnown = true; }
+        std::memcpy(data, g_scissor, sizeof g_scissor); return true;
+    case GL_VIEWPORT:
+        if (!g_viewportKnown) { glad_glGetIntegerv(pname, g_viewport); g_viewportKnown = true; }
+        std::memcpy(data, g_viewport, sizeof g_viewport); return true;
+    case GL_DEPTH_FUNC:
+        if (g_depthFunc < 0) glad_glGetIntegerv(pname, &g_depthFunc);
+        *data = g_depthFunc; return true;
+    case GL_BLEND_SRC_RGB: case GL_BLEND_DST_RGB: case GL_BLEND_SRC_ALPHA:
+    case GL_BLEND_DST_ALPHA: case GL_BLEND_EQUATION_RGB: case GL_BLEND_EQUATION_ALPHA:
+    {
+        const int i = pname == GL_BLEND_SRC_RGB ? 0 : pname == GL_BLEND_DST_RGB ? 1 :
+                      pname == GL_BLEND_SRC_ALPHA ? 2 : pname == GL_BLEND_DST_ALPHA ? 3 :
+                      pname == GL_BLEND_EQUATION_RGB ? 4 : 5;
+        if (g_blend[i] < 0) glad_glGetIntegerv(pname, &g_blend[i]);
+        *data = g_blend[i]; return true;
+    }
+    case GL_STENCIL_FUNC: case GL_STENCIL_REF: case GL_STENCIL_VALUE_MASK: case GL_STENCIL_WRITEMASK:
+    case GL_STENCIL_FAIL: case GL_STENCIL_PASS_DEPTH_FAIL: case GL_STENCIL_PASS_DEPTH_PASS:
+    {
+        const int i = pname == GL_STENCIL_FUNC ? 0 : pname == GL_STENCIL_REF ? 1 :
+                      pname == GL_STENCIL_VALUE_MASK ? 2 : pname == GL_STENCIL_WRITEMASK ? 3 :
+                      pname == GL_STENCIL_FAIL ? 4 : pname == GL_STENCIL_PASS_DEPTH_FAIL ? 5 : 6;
+        if (g_stencil[i] < 0) glad_glGetIntegerv(pname, &g_stencil[i]);
+        *data = g_stencil[i]; return true;
+    }
+    default: return false;
+    }
+}
+}
+
+void cane_glEnable(GLenum cap)
+{
+    CapEntry* e = FindCap(cap);
+    if (e) { if (e->val == 1) return; e->val = 1; }
+    glad_glEnable(cap);
+}
+void cane_glDisable(GLenum cap)
+{
+    CapEntry* e = FindCap(cap);
+    if (e) { if (e->val == 0) return; e->val = 0; }
+    glad_glDisable(cap);
+}
+GLboolean cane_glIsEnabled(GLenum cap)
+{
+    CapEntry* e = FindCap(cap);
+    if (!e) return glad_glIsEnabled(cap);
+    if (e->val < 0) e->val = glad_glIsEnabled(cap) ? 1 : 0;
+    return e->val ? GL_TRUE : GL_FALSE;
+}
+void cane_glScissor(GLint x, GLint y, GLsizei w, GLsizei h)
+{
+    if (g_scissorKnown && g_scissor[0] == x && g_scissor[1] == y && g_scissor[2] == w && g_scissor[3] == h) return;
+    g_scissor[0] = x; g_scissor[1] = y; g_scissor[2] = w; g_scissor[3] = h; g_scissorKnown = true;
+    glad_glScissor(x, y, w, h);
+}
+void cane_glViewport(GLint x, GLint y, GLsizei w, GLsizei h)
+{
+    if (g_viewportKnown && g_viewport[0] == x && g_viewport[1] == y && g_viewport[2] == w && g_viewport[3] == h) return;
+    g_viewport[0] = x; g_viewport[1] = y; g_viewport[2] = w; g_viewport[3] = h; g_viewportKnown = true;
+    glad_glViewport(x, y, w, h);
+}
+void cane_glDepthFunc(GLenum f)
+{
+    if (g_depthFunc == (GLint)f) return;
+    g_depthFunc = f; glad_glDepthFunc(f);
+}
+void cane_glDepthMask(GLboolean f)
+{
+    if (g_depthMask == (GLint)f) return;
+    g_depthMask = f; glad_glDepthMask(f);
+}
+void cane_glColorMask(GLboolean r, GLboolean g, GLboolean b, GLboolean a)
+{
+    if (g_colorMask[0] == r && g_colorMask[1] == g && g_colorMask[2] == b && g_colorMask[3] == a) return;
+    g_colorMask[0] = r; g_colorMask[1] = g; g_colorMask[2] = b; g_colorMask[3] = a;
+    glad_glColorMask(r, g, b, a);
+}
+void cane_glGetBooleanv(GLenum pname, GLboolean* data)
+{
+    if (pname == GL_DEPTH_WRITEMASK)
+    {
+        if (g_depthMask < 0) { GLboolean v = GL_TRUE; glad_glGetBooleanv(pname, &v); g_depthMask = v; }
+        *data = (GLboolean)g_depthMask; return;
+    }
+    if (pname == GL_COLOR_WRITEMASK)
+    {
+        if (g_colorMask[0] < 0) { GLboolean v[4]; glad_glGetBooleanv(pname, v); for (int i = 0; i < 4; ++i) g_colorMask[i] = v[i]; }
+        for (int i = 0; i < 4; ++i) data[i] = (GLboolean)g_colorMask[i];
+        return;
+    }
+    glad_glGetBooleanv(pname, data);
+}
+void cane_glBlendFuncSeparate(GLenum a, GLenum b, GLenum c, GLenum d)
+{
+    if (g_blend[0] == (GLint)a && g_blend[1] == (GLint)b && g_blend[2] == (GLint)c && g_blend[3] == (GLint)d) return;
+    g_blend[0] = a; g_blend[1] = b; g_blend[2] = c; g_blend[3] = d;
+    glad_glBlendFuncSeparate(a, b, c, d);
+}
+void cane_glBlendFunc(GLenum s, GLenum d) { cane_glBlendFuncSeparate(s, d, s, d); }
+void cane_glBlendEquationSeparate(GLenum rgb, GLenum alpha)
+{
+    if (g_blend[4] == (GLint)rgb && g_blend[5] == (GLint)alpha) return;
+    g_blend[4] = rgb; g_blend[5] = alpha;
+    glad_glBlendEquationSeparate(rgb, alpha);
+}
+void cane_glBlendEquation(GLenum m) { cane_glBlendEquationSeparate(m, m); }
+
 void cane_glGetIntegerv(GLenum pname, GLint* data)
 {
     switch (pname)
@@ -713,6 +866,27 @@ void cane_glGetIntegerv(GLenum pname, GLint* data)
         *data = kCaneSsboSlots; // emulated
         return;
     default:
+        if (CacheGetInteger(pname, data))
+            return;
         glad_glGetIntegerv(pname, data);
     }
+}
+
+void cane_glStencilFunc(GLenum func, GLint ref, GLuint mask)
+{
+    if (g_stencil[0] == (GLint)func && g_stencil[1] == ref && g_stencil[2] == (GLint)mask) return;
+    g_stencil[0] = func; g_stencil[1] = ref; g_stencil[2] = (GLint)mask;
+    glad_glStencilFunc(func, ref, mask);
+}
+void cane_glStencilMask(GLuint mask)
+{
+    if (g_stencil[3] == (GLint)mask) return;
+    g_stencil[3] = (GLint)mask;
+    glad_glStencilMask(mask);
+}
+void cane_glStencilOp(GLenum fail, GLenum zfail, GLenum zpass)
+{
+    if (g_stencil[4] == (GLint)fail && g_stencil[5] == (GLint)zfail && g_stencil[6] == (GLint)zpass) return;
+    g_stencil[4] = fail; g_stencil[5] = zfail; g_stencil[6] = zpass;
+    glad_glStencilOp(fail, zfail, zpass);
 }

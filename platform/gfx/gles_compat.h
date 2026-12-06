@@ -81,6 +81,22 @@ void cane_glMemoryBarrier(GLbitfield barriers);
 void cane_glGetTexImage(GLenum target, GLint level, GLenum format, GLenum type, void* pixels);
 void cane_glGetFloatv(GLenum pname, GLfloat* data);
 void cane_glGetIntegerv(GLenum pname, GLint* data);
+void cane_glEnable(GLenum cap);
+void cane_glDisable(GLenum cap);
+GLboolean cane_glIsEnabled(GLenum cap);
+void cane_glScissor(GLint x, GLint y, GLsizei w, GLsizei h);
+void cane_glDepthFunc(GLenum func);
+void cane_glDepthMask(GLboolean flag);
+void cane_glColorMask(GLboolean r, GLboolean g, GLboolean b, GLboolean a);
+void cane_glBlendFunc(GLenum s, GLenum d);
+void cane_glBlendFuncSeparate(GLenum a, GLenum b, GLenum c, GLenum d);
+void cane_glBlendEquation(GLenum mode);
+void cane_glBlendEquationSeparate(GLenum rgb, GLenum alpha);
+void cane_glGetBooleanv(GLenum pname, GLboolean* data);
+void cane_glViewport(GLint x, GLint y, GLsizei w, GLsizei h);
+void cane_glStencilFunc(GLenum func, GLint ref, GLuint mask);
+void cane_glStencilMask(GLuint mask);
+void cane_glStencilOp(GLenum fail, GLenum zfail, GLenum zpass);
 
 #ifndef CANE_GLES_COMPAT_IMPL
 #undef glBindBuffer
@@ -155,6 +171,38 @@ void cane_glGetIntegerv(GLenum pname, GLint* data);
 #define glGetFloatv cane_glGetFloatv
 #undef glGetIntegerv
 #define glGetIntegerv cane_glGetIntegerv
+#undef glEnable
+#define glEnable cane_glEnable
+#undef glDisable
+#define glDisable cane_glDisable
+#undef glIsEnabled
+#define glIsEnabled cane_glIsEnabled
+#undef glScissor
+#define glScissor cane_glScissor
+#undef glDepthFunc
+#define glDepthFunc cane_glDepthFunc
+#undef glDepthMask
+#define glDepthMask cane_glDepthMask
+#undef glColorMask
+#define glColorMask cane_glColorMask
+#undef glBlendFunc
+#define glBlendFunc cane_glBlendFunc
+#undef glBlendFuncSeparate
+#define glBlendFuncSeparate cane_glBlendFuncSeparate
+#undef glBlendEquation
+#define glBlendEquation cane_glBlendEquation
+#undef glBlendEquationSeparate
+#define glBlendEquationSeparate cane_glBlendEquationSeparate
+#undef glGetBooleanv
+#define glGetBooleanv cane_glGetBooleanv
+#undef glViewport
+#define glViewport cane_glViewport
+#undef glStencilFunc
+#define glStencilFunc cane_glStencilFunc
+#undef glStencilMask
+#define glStencilMask cane_glStencilMask
+#undef glStencilOp
+#define glStencilOp cane_glStencilOp
 #endif // CANE_GLES_COMPAT_IMPL
 
 #endif // __cplusplus
