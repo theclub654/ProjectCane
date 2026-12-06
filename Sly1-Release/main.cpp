@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <unistd.h>
 #include "ios/import_screen.h"
+#include "ios/touch_controls.h"
 #endif
 #include "main.h"
 #include "hide.h"
@@ -275,6 +276,9 @@ void RunGameFrame()
         glBindVertexArray(g_gl.sao);
         glDrawArrays(GL_TRIANGLES, 0, 6);
 
+#ifdef CANE_IOS
+        cane::ios::DrawTouchControls();
+#endif
         ImGui::Render();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     }

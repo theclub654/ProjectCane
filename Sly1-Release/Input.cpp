@@ -13,6 +13,9 @@ float g_controllerDeadzone = 0.35f;
 #include "mb.h"
 #define SDL_MAIN_HANDLED
 #include <SDL.h>
+#ifdef CANE_IOS
+#include "ios/touch_controls.h"
+#endif
 #include <cstdio>
 #include <iterator>
 #include <vector>
@@ -599,6 +602,17 @@ void JOY::Update(GLFWwindow* window)
             }
         }
     }
+
+#ifdef CANE_IOS
+    // A real controller wins; otherwise the on-screen PS2 pad acts as the gamepad.
+    cane::ios::SetPhysicalControllerActive(haveGamepadState);
+    if (!haveGamepadState && cane::ios::PollTouchGamepad(&state))
+    {
+        constexpr int kTouchPadJoystickId = 0x7fff0001;
+        activeJoystickId = kTouchPadJoystickId;
+        haveGamepadState = true;
+    }
+#endif
 
     if (haveGamepadState)
     {

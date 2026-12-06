@@ -133,3 +133,12 @@ Plan, in order, after ES 3.0 renders:
    a base vertex.
 4. Pipeline-state and sampler caches keyed by blend, depth and vertex layout.
 
+
+### Touch controls
+
+`platform/ios/touch_controls.*`: an on-screen PS2-style pad (D-pad, two sticks with
+raccoon-mask caps, face buttons with the PlayStation symbols, L1/L2/R1/R2, Select,
+Start) in navy and gold. It is exposed as a virtual gamepad from `Input.cpp`, so the
+game's own bindings apply (Cross=A, Circle=B, Square=X, Triangle=Y). It hides itself
+when a real controller is connected; the small gold button at the top centre hides or
+shows it. Hit-testing is covered by a Linux test of `TouchControlsUpdate`.

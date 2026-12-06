@@ -259,10 +259,11 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     enable_language(OBJCXX)
     add_library(cane_ios STATIC
         platform/ios/import_screen.cpp
+        platform/ios/touch_controls.cpp
         platform/ios/ios_support.mm)
     set_source_files_properties(platform/ios/ios_support.mm PROPERTIES
         COMPILE_OPTIONS "-fobjc-arc")
-    target_link_libraries(cane_ios PUBLIC cane_platform cane_ui
+    target_link_libraries(cane_ios PUBLIC cane_platform cane_ui SDL2::SDL2
         "-framework Foundation" "-framework UIKit" "-framework UniformTypeIdentifiers" "-framework OpenGLES")
     target_compile_definitions(cane_ios PUBLIC CANE_IOS=1)
     # On-device disc extraction: the File Extractor ported to C++ (platform/extractor)
