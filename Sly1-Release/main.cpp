@@ -282,9 +282,42 @@ void RunGameFrame()
         ImGui::Render();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     }
+#ifdef CANE_IOS
+    const auto perfBeforeSwap = std::chrono::steady_clock::now();
+#endif
     glfwSwapBuffers(g_gl.window);
+#ifdef CANE_IOS
+    const auto perfAfterSwap = std::chrono::steady_clock::now();
+#endif
     if (s_framePacer != nullptr)
         s_framePacer->Wait();
+#ifdef CANE_IOS
+    {
+        // Frame timing log (every 120 frames) to find what limits the frame rate.
+        static auto s_windowStart = perfBeforeSwap;
+        static double s_cpuMs = 0, s_swapMs = 0, s_worstMs = 0;
+        static int s_frames = 0;
+        static auto s_frameStart = perfBeforeSwap;
+        const auto perfEnd = std::chrono::steady_clock::now();
+        auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+        s_cpuMs += ms(s_frameStart, perfBeforeSwap);
+        s_swapMs += ms(perfBeforeSwap, perfAfterSwap);
+        s_worstMs = std::max(s_worstMs, ms(s_frameStart, perfEnd));
+        s_frameStart = perfEnd;
+        if (++s_frames >= 120)
+        {
+            const double total = ms(s_windowStart, perfEnd);
+            std::cout << "[perf] fps=" << (s_frames * 1000.0 / total) << " frame_ms=" << total / s_frames
+                << " cpu_ms=" << s_cpuMs / s_frames << " swap_ms=" << s_swapMs / s_frames
+                << " worst_ms=" << s_worstMs << " target=" << g_targetFrameRate
+                << " res=" << g_gl.renderWidth << "x" << g_gl.renderHeight
+                << " msaa=" << (g_fMsaa ? g_msaaSamples : 0) << ' ';
+            cane_gles_log_frame_stats(s_frames);
+            std::cout << std::endl;
+            s_frames = 0; s_cpuMs = s_swapMs = s_worstMs = 0; s_windowStart = perfEnd;
+        }
+    }
+#endif
 
     ++g_cframe;
     s_runningFrame = false;

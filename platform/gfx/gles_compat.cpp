@@ -17,6 +17,12 @@ constexpr GLenum kShaderStorageBuffer = 0x90D2;
 constexpr int kTexWidth = 1024;
 constexpr int kMaxAttribs = 16;
 
+struct FrameStats
+{
+    unsigned long long draws = 0, uploads = 0, uploadBytes = 0, allocs = 0, rePoints = 0;
+};
+FrameStats g_stats;
+
 // ---------------------------------------------------------------- SSBO emulation
 struct SsboBuffer
 {
@@ -138,6 +144,7 @@ void ApplyBase(GLint base, GLuint instance)
         ApplyPointer(static_cast<GLuint>(i), a, base, instance);
     }
     glad_glBindBuffer(GL_ARRAY_BUFFER, g_arrayBuffer);
+    ++g_stats.rePoints;
     v.appliedBase = base;
     v.appliedInstance = instance;
 }
@@ -222,6 +229,7 @@ void SyncSlot(int slot)
                 if (needAlloc)
                 {
                     glad_glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32I, kTexWidth, rows, 0, GL_RGBA_INTEGER, GL_INT, nullptr);
+                    ++g_stats.allocs;
                     b.texRows = rows;
                     b.dirtyLo = 0;
                     b.dirtyHi = b.data.size();
@@ -229,6 +237,8 @@ void SyncSlot(int slot)
                 const int row0 = static_cast<int>(b.dirtyLo / 16 / kTexWidth);
                 const int row1 = static_cast<int>((std::max<std::size_t>(b.dirtyHi, 1) - 1) / 16 / kTexWidth);
                 UploadRows(b, row0, std::min(row1, rows - 1));
+                ++g_stats.uploads;
+                g_stats.uploadBytes += static_cast<unsigned long long>(std::min(row1, rows - 1) - row0 + 1) * kTexWidth * 16;
                 b.dirtyLo = SIZE_MAX;
                 b.dirtyHi = 0;
                 g_unitTexture[slot] = b.tex;
@@ -263,6 +273,7 @@ void FlushForDraw()
 
 void PrepareDraw(GLint base, GLuint instance)
 {
+    ++g_stats.draws;
     ApplyBase(base, instance);
     SetBaseVertexUniform(base);
     FlushForDraw();
@@ -340,6 +351,15 @@ void cane_gles_register_program(unsigned int program)
     g_programInfo = g_program != 0 && g_programs.count(g_program) ? &g_programs[g_program] : nullptr;
     std::cout << "[gles] program " << program << " ssboMask=0x" << std::hex << info.ssboMask << std::dec
         << " baseVertexUniform=" << info.baseVertexLoc << std::endl;
+}
+
+void cane_gles_log_frame_stats(int frames)
+{
+    const double f = frames > 0 ? frames : 1;
+    std::cout << "draws=" << g_stats.draws / f << " attrib_repoints=" << g_stats.rePoints / f
+        << " ssbo_uploads=" << g_stats.uploads / f << " ssbo_KB=" << g_stats.uploadBytes / 1024.0 / f
+        << " tex_allocs=" << g_stats.allocs / f;
+    g_stats = FrameStats();
 }
 
 void cane_gles_log_state()

@@ -496,6 +496,13 @@ void ApplySavedVideoSettings(VIDEOSAVESETTINGS settings)
 		ApplyMonitorSettings(g_monitorIndex);
     g_targetFrameRate = settings.frameRate;
     g_internalResolutionHeight = settings.internalResolutionHeight;
+#ifdef CANE_IOS
+    // Native phone resolution (about 2.5 million pixels) is too much for the ES
+    // renderer; "native" (0) is treated as 720p. Pick another height in the video
+    // settings if you want something different.
+    if (g_internalResolutionHeight == 0)
+        g_internalResolutionHeight = 720;
+#endif
 	g_resolutionScalePercent = settings.resolutionScalePercent;
 	if (g_internalResolutionHeight != 0) g_resolutionScalePercent = 100;
     g_fVsync = settings.vsyncEnabled != 0;

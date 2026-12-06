@@ -35,6 +35,9 @@ void cane_gles_init(unsigned int defaultFramebuffer);
 // remembers which SSBO slots the program reads.
 void cane_gles_register_program(unsigned int program);
 
+// Prints per-frame averages (draw calls, SSBO texture uploads) to stdout and resets them.
+void cane_gles_log_frame_stats(int frames);
+
 // Summary of emulation state for the log.
 void cane_gles_log_state();
 
