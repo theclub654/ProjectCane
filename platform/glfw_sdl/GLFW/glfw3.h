@@ -228,6 +228,8 @@ void glfwSwapBuffers(GLFWwindow* window);
 /* Extension: the framebuffer object the platform presents (SDL on iOS draws into
    its own FBO, not 0). Returns 0 where the default framebuffer is used. */
 unsigned int caneGetDefaultFramebuffer(GLFWwindow* window);
+// iOS: true while the app is in the background (GPU work must not be submitted then).
+bool caneIsAppInBackground(void);
 /* Extension: the renderbuffer SDL presents on iOS (0 elsewhere). */
 unsigned int caneGetDefaultColorbuffer(GLFWwindow* window);
 void glfwSwapInterval(int interval);

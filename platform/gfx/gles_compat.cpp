@@ -198,8 +198,9 @@ void UploadRows(SsboBuffer& b, int row0, int row1) // inclusive rows
 }
 
 // Binds the buffer's texture on its unit (creating/uploading as needed).
-void SyncSlot(int slot)
+bool SyncSlot(int slot) // returns true if the active texture unit was changed
 {
+    bool touchedUnit = false;
     const GLenum unit = GL_TEXTURE0 + kCaneSsboUnitBase + slot;
     const GLuint id = g_ssboSlots[slot];
     GLuint wanted = 0;
@@ -215,6 +216,7 @@ void SyncSlot(int slot)
             if (needAlloc || b.dirtyLo < b.dirtyHi)
             {
                 glad_glActiveTexture(unit);
+                touchedUnit = true;
                 if (b.tex == 0)
                 {
                     glad_glGenTextures(1, &b.tex);
@@ -255,9 +257,11 @@ void SyncSlot(int slot)
     if (g_unitTexture[slot] != wanted)
     {
         glad_glActiveTexture(unit);
+        touchedUnit = true;
         glad_glBindTexture(GL_TEXTURE_2D, wanted);
         g_unitTexture[slot] = wanted;
     }
+    return touchedUnit;
 }
 
 void FlushForDraw()
@@ -265,10 +269,12 @@ void FlushForDraw()
     if (g_programInfo == nullptr || g_programInfo->ssboMask == 0)
         return;
     const unsigned mask = g_programInfo->ssboMask;
+    bool touchedUnit = false;
     for (int slot = 0; slot < kCaneSsboSlots; ++slot)
         if (mask & (1u << slot))
-            SyncSlot(slot);
-    glad_glActiveTexture(g_activeUnit);
+            touchedUnit |= SyncSlot(slot);
+    if (touchedUnit)
+        glad_glActiveTexture(g_activeUnit);
 }
 
 void PrepareDraw(GLint base, GLuint instance)
@@ -685,3 +691,28 @@ void cane_glPolygonMode(GLenum, GLenum) {}
 void cane_glPointSize(GLfloat) {}
 void cane_glMemoryBarrier(GLbitfield) {}
 void cane_glGetTexImage(GLenum, GLint, GLenum, GLenum, void*) {}
+
+// Desktop-only queries answered locally so they do not leave GL_INVALID_ENUM pending.
+void cane_glGetFloatv(GLenum pname, GLfloat* data)
+{
+    if (pname == GL_POINT_SIZE)
+    {
+        data[0] = 1.0f;
+        return;
+    }
+    glad_glGetFloatv(pname, data);
+}
+
+void cane_glGetIntegerv(GLenum pname, GLint* data)
+{
+    switch (pname)
+    {
+    case GL_MAX_SHADER_STORAGE_BUFFER_BINDINGS:
+    case GL_MAX_COMBINED_SHADER_STORAGE_BLOCKS:
+    case GL_MAX_VERTEX_SHADER_STORAGE_BLOCKS:
+        *data = kCaneSsboSlots; // emulated
+        return;
+    default:
+        glad_glGetIntegerv(pname, data);
+    }
+}

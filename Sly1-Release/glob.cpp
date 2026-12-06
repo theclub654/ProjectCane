@@ -1,4 +1,5 @@
 #include "glob.h"
+#include "gfx/backend.h"
 #include "wr.h"
 #include "render.h"
 #include "loop.h"
@@ -355,6 +356,15 @@ void LoadGlobsetFromBrx(GLOBSET* pglobset, ALO* palo, CBinaryInputStream* pbis)
                 uint32_t vOffset = 0;
                 uint32_t iOffset = 0;
 
+#if CANE_GFX_BACKEND_ID == CANE_GFX_GLES3
+                // OpenGL ES 3.0 has no base-vertex draws; emulating them re-points every
+                // vertex attribute per draw, which is slow. Bake each sub-glob's vertex
+                // offset into its indices instead (possible while the glob fits 16 bits).
+                const bool bakeBaseVertex = totalVerts <= 65535;
+#else
+                const bool bakeBaseVertex = false;
+#endif
+
                 // 3) Pack each subglob into the big arrays + record slice offsets
                 for (auto& s : glob.asubglob)
                 {
@@ -370,13 +380,16 @@ void LoadGlobsetFromBrx(GLOBSET* pglobset, ALO* palo, CBinaryInputStream* pbis)
                         vOffset += (uint32_t)s.vertices.size();
                     }
 
+                    const uint16_t indexBias = bakeBaseVertex ? static_cast<uint16_t>(s.baseVertex) : 0;
                     for (auto& tri : s.indices)
                     {
-                        iptr[0] = tri.v1;
-                        iptr[1] = tri.v2;
-                        iptr[2] = tri.v3;
+                        iptr[0] = static_cast<uint16_t>(tri.v1 + indexBias);
+                        iptr[1] = static_cast<uint16_t>(tri.v2 + indexBias);
+                        iptr[2] = static_cast<uint16_t>(tri.v3 + indexBias);
                         iptr += 3;
                     }
+                    if (bakeBaseVertex)
+                        s.baseVertex = 0;
 
                     iOffset += (uint32_t)(s.indices.size() * 3);
                 }

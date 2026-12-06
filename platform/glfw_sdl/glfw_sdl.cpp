@@ -6,6 +6,7 @@
 
 #include "GLFW/glfw3.h"
 
+#include <atomic>
 #include <SDL.h>
 #include <SDL_syswm.h>
 #if defined(__APPLE__)
@@ -271,6 +272,33 @@ void HandleEvent(const SDL_Event& event)
 
 extern "C" {
 
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+static std::atomic<bool> g_appInBackground{ false };
+
+// Runs on the thread iOS delivers the lifecycle callback on, before the app is
+// suspended; GL calls after WILLENTERBACKGROUND make the GPU driver fail.
+static int SDLCALL LifecycleWatch(void*, SDL_Event* event)
+{
+    switch (event->type)
+    {
+    case SDL_APP_WILLENTERBACKGROUND:
+    case SDL_APP_DIDENTERBACKGROUND:
+        g_appInBackground = true;
+        break;
+    case SDL_APP_DIDENTERFOREGROUND:
+    case SDL_APP_WILLENTERFOREGROUND:
+        g_appInBackground = false;
+        break;
+    default:
+        break;
+    }
+    return 1;
+}
+bool caneIsAppInBackground(void) { return g_appInBackground.load(); }
+#else
+bool caneIsAppInBackground(void) { return false; }
+#endif
+
 int glfwInit(void)
 {
     if (g_initialized)
@@ -283,6 +311,9 @@ int glfwInit(void)
         SetError(1, SDL_GetError());
         return GLFW_FALSE;
     }
+#if defined(__APPLE__) && TARGET_OS_IPHONE
+    SDL_AddEventWatch(LifecycleWatch, nullptr);
+#endif
     g_timerStart = SDL_GetPerformanceCounter();
     RefreshMonitors();
     g_initialized = true;

@@ -165,6 +165,18 @@ void FlushTransitionFrame()
 
 void RunGameFrame()
 {
+#ifdef CANE_IOS
+    // iOS fails GPU submissions made while the app is in the background; idle
+    // instead of rendering until it returns.
+    if (caneIsAppInBackground())
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        glfwPollEvents();
+        if (s_framePacer != nullptr)
+            s_framePacer->Resync();
+        return;
+    }
+#endif
     if (s_runningFrame)
         return;
 

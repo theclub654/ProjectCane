@@ -79,6 +79,8 @@ void cane_glPolygonMode(GLenum face, GLenum mode);
 void cane_glPointSize(GLfloat size);
 void cane_glMemoryBarrier(GLbitfield barriers);
 void cane_glGetTexImage(GLenum target, GLint level, GLenum format, GLenum type, void* pixels);
+void cane_glGetFloatv(GLenum pname, GLfloat* data);
+void cane_glGetIntegerv(GLenum pname, GLint* data);
 
 #ifndef CANE_GLES_COMPAT_IMPL
 #undef glBindBuffer
@@ -149,6 +151,10 @@ void cane_glGetTexImage(GLenum target, GLint level, GLenum format, GLenum type, 
 #define glMemoryBarrier cane_glMemoryBarrier
 #undef glGetTexImage
 #define glGetTexImage cane_glGetTexImage
+#undef glGetFloatv
+#define glGetFloatv cane_glGetFloatv
+#undef glGetIntegerv
+#define glGetIntegerv cane_glGetIntegerv
 #endif // CANE_GLES_COMPAT_IMPL
 
 #endif // __cplusplus
