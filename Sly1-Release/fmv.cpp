@@ -358,12 +358,21 @@ namespace
         if (!(videoAspect > 0.0f) || !std::isfinite(videoAspect))
             return false;
         const float windowAspect = static_cast<float>(framebufferWidth) / static_cast<float>(framebufferHeight);
+#ifdef CANE_IOS
+        // Phones: show the whole movie frame as 16:9, letterboxed or pillarboxed
+        // with black bars, instead of zooming and cropping it to the screen.
+        videoAspect = 16.0f / 9.0f;
+#endif
         int width = framebufferWidth;
         int height = framebufferHeight;
         int x = 0;
         int y = 0;
+#ifdef CANE_IOS
+        const bool preserveFourByThree = true;
+#else
         const bool preserveFourByThree =
             g_gl.aspectMode == Fixed_4_3 || g_gl.aspectMode == PS2_4_3;
+#endif
         if (preserveFourByThree && windowAspect > videoAspect)
         {
             width = static_cast<int>(framebufferHeight * videoAspect);
