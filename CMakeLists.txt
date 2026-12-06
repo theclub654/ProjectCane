@@ -305,12 +305,21 @@ if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
     else()
         message(FATAL_ERROR "SDL2main target not found; iOS needs it for main()")
     endif()
+    # Release version v0.1.<commit count>; CI passes -DCANE_APP_VERSION and -DCANE_GIT_SHA.
+    if(NOT CANE_APP_VERSION)
+        set(CANE_APP_VERSION "0.1.0")
+    endif()
+    if(NOT CANE_GIT_SHA)
+        set(CANE_GIT_SHA "dev")
+    endif()
+    target_compile_definitions(ProjectCane PRIVATE
+        CANE_APP_VERSION="${CANE_APP_VERSION}" CANE_GIT_SHA="${CANE_GIT_SHA}")
     set_target_properties(ProjectCane PROPERTIES
         MACOSX_BUNDLE ON
         MACOSX_BUNDLE_GUI_IDENTIFIER "com.projectcane.ios"
         MACOSX_BUNDLE_BUNDLE_NAME "ProjectCane"
-        MACOSX_BUNDLE_BUNDLE_VERSION "${PROJECT_VERSION}"
-        MACOSX_BUNDLE_SHORT_VERSION_STRING "${PROJECT_VERSION}"
+        MACOSX_BUNDLE_BUNDLE_VERSION "${CANE_APP_VERSION}"
+        MACOSX_BUNDLE_SHORT_VERSION_STRING "${CANE_APP_VERSION}"
         MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist.in"
         XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED "NO"
         XCODE_ATTRIBUTE_CODE_SIGNING_REQUIRED "NO"

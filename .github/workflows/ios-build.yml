@@ -19,6 +19,15 @@ jobs:
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute version
+        run: |
+          COUNT="$(git rev-list --count HEAD)"
+          echo "CANE_APP_VERSION=0.1.$COUNT" >> "$GITHUB_ENV"
+          echo "CANE_GIT_SHA=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
+          echo "Building v0.1.$COUNT ($(git rev-parse --short=7 HEAD))"
 
       - name: Install tools
         run: brew install ninja pkgconf cmake
@@ -61,6 +70,8 @@ jobs:
             -DCMAKE_SYSTEM_NAME=iOS \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCMAKE_OSX_DEPLOYMENT_TARGET="$IOS_MIN" \
+            -DCANE_APP_VERSION="$CANE_APP_VERSION" \
+            -DCANE_GIT_SHA="$CANE_GIT_SHA" \
             -DCANE_FFMPEG_ROOT="$RUNNER_TEMP/ffmpeg-ios" \
             -DCMAKE_FIND_ROOT_PATH="$RUNNER_TEMP/ffmpeg-ios" \
             2>&1 | tee configure.log
@@ -77,10 +88,12 @@ jobs:
           set -eo pipefail
           APP="$(find build/ios -type d -name 'ProjectCane.app' | head -n1)"
           test -n "$APP"
-          rm -rf Payload ProjectCane-unsigned.ipa
+          IPA="ProjectCane-v$CANE_APP_VERSION-unsigned.ipa"
+          rm -rf Payload ProjectCane-*-unsigned.ipa
           mkdir Payload
           cp -R "$APP" Payload/
-          zip -qry ProjectCane-unsigned.ipa Payload
+          zip -qry "$IPA" Payload
+          echo "IPA_NAME=$IPA" >> "$GITHUB_ENV"
 
       - name: Upload logs
         if: always()
@@ -95,5 +108,5 @@ jobs:
       - name: Upload ipa
         uses: actions/upload-artifact@v4
         with:
-          name: ProjectCane-unsigned-ipa
-          path: ProjectCane-unsigned.ipa
+          name: ProjectCane-v${{ env.CANE_APP_VERSION }}-unsigned-ipa
+          path: ${{ env.IPA_NAME }}

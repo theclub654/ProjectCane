@@ -669,7 +669,7 @@ int RunApplication(const std::vector<std::string>& arguments)
             }
             std::abort();
         });
-        std::printf("ProjectCane iOS start\n");
+        std::printf("ProjectCane iOS start (v%s, %s)\n", CANE_APP_VERSION, CANE_GIT_SHA);
     }
 #endif
     InstallRuntimeErrorHandlers();
