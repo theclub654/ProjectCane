@@ -99,6 +99,22 @@ struct VaoState
     GLuint appliedInstance = 0;
 };
 std::unordered_map<GLuint, VaoState> g_vaos;
+
+// -------------------------------------------------- dynamic vertex buffer renaming
+// Apple's GL stalls (or copies the whole buffer) when glBufferSubData rewrites a
+// vertex buffer that an earlier draw in the same frame still reads. The game's UI
+// does that once per TV band, dozens of times a frame. For small dynamic vertex
+// buffers we keep a CPU copy and, when the buffer was drawn from since its last
+// write, orphan it (glBufferData NULL) and re-upload the copy instead.
+struct DynBuf
+{
+    GLsizeiptr size = 0;
+    GLenum usage = 0;
+    std::vector<std::uint8_t> shadow;
+    bool drawn = false;
+};
+std::unordered_map<GLuint, DynBuf> g_dyn;
+constexpr GLsizeiptr kDynMax = 256 * 1024;
 VaoState* g_vao = nullptr;
 GLuint g_vaoId = 0;
 
@@ -279,9 +295,25 @@ void FlushForDraw()
         glad_glActiveTexture(g_activeUnit);
 }
 
+void MarkDynDrawn()
+{
+    if (g_dyn.empty() || g_vao == nullptr)
+        return;
+    for (int i = 0; i < kMaxAttribs; ++i)
+    {
+        const Attrib& a = g_vao->attrib[i];
+        if (!a.enabled || a.buffer == 0)
+            continue;
+        auto it = g_dyn.find(a.buffer);
+        if (it != g_dyn.end())
+            it->second.drawn = true;
+    }
+}
+
 void PrepareDraw(GLint base, GLuint instance)
 {
     ++g_stats.draws;
+    MarkDynDrawn();
     ApplyBase(base, instance);
     SetBaseVertexUniform(base);
     FlushForDraw();
@@ -395,6 +427,21 @@ void cane_glBufferData(GLenum target, GLsizeiptr size, const void* data, GLenum 
 {
     if (target != kShaderStorageBuffer)
     {
+        if (target == GL_ARRAY_BUFFER && g_arrayBuffer != 0)
+        {
+            if ((usage == GL_DYNAMIC_DRAW || usage == GL_STREAM_DRAW) && size > 0 && size <= kDynMax)
+            {
+                DynBuf& d = g_dyn[g_arrayBuffer];
+                d.size = size;
+                d.usage = usage;
+                d.shadow.assign(static_cast<std::size_t>(size), 0);
+                if (data != nullptr)
+                    std::memcpy(d.shadow.data(), data, static_cast<std::size_t>(size));
+                d.drawn = false;
+            }
+            else
+                g_dyn.erase(g_arrayBuffer);
+        }
         glad_glBufferData(target, size, data, usage);
         return;
     }
@@ -421,6 +468,25 @@ void cane_glBufferSubData(GLenum target, GLintptr offset, GLsizeiptr size, const
 {
     if (target != kShaderStorageBuffer)
     {
+        if (target == GL_ARRAY_BUFFER && g_arrayBuffer != 0 && data != nullptr)
+        {
+            auto it = g_dyn.find(g_arrayBuffer);
+            if (it != g_dyn.end() && offset >= 0 && size >= 0 && offset + size <= it->second.size)
+            {
+                DynBuf& d = it->second;
+                std::memcpy(d.shadow.data() + offset, data, static_cast<std::size_t>(size));
+                if (d.drawn)
+                {
+                    glad_glBufferData(GL_ARRAY_BUFFER, d.size, nullptr, d.usage); // orphan
+                    glad_glBufferSubData(GL_ARRAY_BUFFER, 0, d.size, d.shadow.data());
+                    d.drawn = false;
+                    ++g_stats.allocs;
+                }
+                else
+                    glad_glBufferSubData(target, offset, size, data);
+                return;
+            }
+        }
         glad_glBufferSubData(target, offset, size, data);
         return;
     }
@@ -473,6 +539,7 @@ void cane_glDeleteBuffers(GLsizei n, const GLuint* buffers)
             g_ssboTarget = 0;
         if (g_arrayBuffer == id)
             g_arrayBuffer = 0;
+        g_dyn.erase(id);
     }
     glad_glDeleteBuffers(n, buffers);
 }
