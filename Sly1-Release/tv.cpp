@@ -1,4 +1,5 @@
 #include "tv.h"
+#include <vector>
 #include "light.h"
 #include "binoc.h"
 #include "speaker.h"
@@ -1098,40 +1099,68 @@ void DrawTvBands(TV* ptv)
     BindBlotTexture(whiteTex);
     glUniform1i(u_useVertexColorLoc, 0);
 
+    // One batched draw for all bands (vertex colors), instead of one upload and
+    // one draw per band: per-band rewrites of the same buffer stall Apple's GL.
+    {
+        std::vector<BLOTLINEVERTEX> bandVerts;
+        bandVerts.reserve(static_cast<size_t>(itvbDrawMax - itvbDrawMin) * 6);
+
+        for (int i = itvbDrawMin; i < itvbDrawMax; i++)
+        {
+            TVB* band = &ptv->atvb[i];
+
+            float yTop = yBase + band->yTop * s;
+            float yBottom = yBase + band->yBottom * s;
+
+            float xTopRight = xCenter + band->xCurveTop * s;
+            float xBottomRight = xCenter + band->xCurveBottom * s;
+
+            // Retail blends toward RGBA_Distortion, not the blue outline
+            // color.  RGBA_Distortion is the neutral GS 0x80808080 color.
+            const glm::vec4 rgbaDistortion(
+                128.0f / 255.0f,
+                128.0f / 255.0f,
+                128.0f / 255.0f,
+                1.0f);
+            const glm::vec4 color = glm::mix(band->rgbaCur, rgbaDistortion, band->uDistort);
+
+            // Strip order (v0 v1 v2 v3) expanded to two triangles.
+            const BLOTLINEVERTEX v0 = { glm::vec3(xLeft,        yTop,    0.0f), glm::vec2(0.0f, 0.0f), color };
+            const BLOTLINEVERTEX v1 = { glm::vec3(xTopRight,    yTop,    0.0f), glm::vec2(1.0f, 0.0f), color };
+            const BLOTLINEVERTEX v2 = { glm::vec3(xLeft,        yBottom, 0.0f), glm::vec2(0.0f, 1.0f), color };
+            const BLOTLINEVERTEX v3 = { glm::vec3(xBottomRight, yBottom, 0.0f), glm::vec2(1.0f, 1.0f), color };
+            bandVerts.push_back(v0);
+            bandVerts.push_back(v1);
+            bandVerts.push_back(v2);
+            bandVerts.push_back(v2);
+            bandVerts.push_back(v1);
+            bandVerts.push_back(v3);
+        }
+
+        if (!bandVerts.empty())
+        {
+            const GLsizeiptr byteCount = static_cast<GLsizeiptr>(bandVerts.size() * sizeof(BLOTLINEVERTEX));
+            glUniform4f(blotColorLoc, 1.0f, 1.0f, 1.0f, 1.0f);
+            glUniform1i(u_useVertexColorLoc, 1);
+            glBindVertexArray(g_gl.fontVao);
+            glBindBuffer(GL_ARRAY_BUFFER, g_gl.fontVbo);
+            if (byteCount > g_gl.fontVboCapacity)
+            {
+                g_gl.fontVboCapacity = byteCount;
+                glBufferData(GL_ARRAY_BUFFER, g_gl.fontVboCapacity, bandVerts.data(), GL_STREAM_DRAW);
+            }
+            else
+            {
+                glBufferData(GL_ARRAY_BUFFER, g_gl.fontVboCapacity, nullptr, GL_STREAM_DRAW);
+                glBufferSubData(GL_ARRAY_BUFFER, 0, byteCount, bandVerts.data());
+            }
+            glDrawArrays(GL_TRIANGLES, 0, static_cast<GLsizei>(bandVerts.size()));
+            glUniform1i(u_useVertexColorLoc, 0);
+        }
+    }
+
     glBindVertexArray(s_tvGl.bandsVao);
     glBindBuffer(GL_ARRAY_BUFFER, s_tvGl.bandsVbo);
-
-    TvBandVertex verts[4];
-
-    for (int i = itvbDrawMin; i < itvbDrawMax; i++)
-    {
-        TVB* band = &ptv->atvb[i];
-
-        float yTop = yBase + band->yTop * s;
-        float yBottom = yBase + band->yBottom * s;
-
-        float xTopRight = xCenter + band->xCurveTop * s;
-        float xBottomRight = xCenter + band->xCurveBottom * s;
-
-        // Retail blends toward RGBA_Distortion, not the blue outline
-        // color.  RGBA_Distortion is the neutral GS 0x80808080 color.
-        const glm::vec4 rgbaDistortion(
-            128.0f / 255.0f,
-            128.0f / 255.0f,
-            128.0f / 255.0f,
-            1.0f);
-        glm::vec4 color = glm::mix(band->rgbaCur, rgbaDistortion, band->uDistort);
-
-        glUniform4fv(blotColorLoc, 1, glm::value_ptr(color));
-
-        verts[0] = { glm::vec2(xLeft,        yTop),    glm::vec2(0.0f, 0.0f) };
-        verts[1] = { glm::vec2(xTopRight,    yTop),    glm::vec2(1.0f, 0.0f) };
-        verts[2] = { glm::vec2(xLeft,        yBottom), glm::vec2(0.0f, 1.0f) };
-        verts[3] = { glm::vec2(xBottomRight, yBottom), glm::vec2(1.0f, 1.0f) };
-
-        glBufferSubData(GL_ARRAY_BUFFER, 0, sizeof(verts), verts);
-        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-    }
 
     // Retail follows the colored bands with a black point pass.  Distortion
     // controls both the number of points (2..5) and their random placement
