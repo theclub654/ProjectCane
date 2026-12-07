@@ -1150,6 +1150,19 @@ void UpdateAsega(ASEGA* pasega, float dt)
 
     pasega->tLocal += dt * pasega->svtLocal * uError;
 
+    if (cane_trace::Enabled() && g_cframe % 20 == 0)
+    {
+        int n = 0;
+        for (ACTSEG* pa = pasega->dlActseg.pactsegFirst; pa != nullptr && n < 6; pa = pa->dleAsega.pactsegNext, ++n)
+        {
+            const ALO* palo = pa->palo;
+            CANE_TRACE("pose aseg oid=%d t=%.2f -> oid=%d frozen=%d pos=(%.2f,%.2f,%.2f) m0=(%.2f,%.2f,%.2f)",
+                static_cast<int>(((ALO*)paseg)->oid), pasega->tLocal, static_cast<int>(palo->oid),
+                static_cast<int>(palo->fFrozen), palo->xf.posWorld.x, palo->xf.posWorld.y, palo->xf.posWorld.z,
+                palo->xf.matWorld[0].x, palo->xf.matWorld[0].y, palo->xf.matWorld[0].z);
+        }
+    }
+
     int fRetracted = 0;
     bool fWrapped = false;
     bool fAtLimit = false;
