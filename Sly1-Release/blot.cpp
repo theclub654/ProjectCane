@@ -1,4 +1,8 @@
 #include "blot.h"
+#ifdef CANE_IOS
+#include <chrono>
+#include <cstdio>
+#endif
 #include "boss.h"
 #include "gui_layout.h"
 #include "totals.h"
@@ -752,17 +756,54 @@ void RenderBlots()
     }
 }
 
+#ifdef CANE_IOS
+namespace
+{
+    // Reports any single UI draw that takes more than 6 ms (CPU time, which
+    // includes driver stalls), so slow UI on a device shows up in cane_log.txt.
+    struct SlowUiTimer
+    {
+        const char* what;
+        int id;
+        std::chrono::steady_clock::time_point t0 = std::chrono::steady_clock::now();
+        SlowUiTimer(const char* w, int i) : what(w), id(i) {}
+        ~SlowUiTimer()
+        {
+            static int reports = 0;
+            const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
+            if (ms > 6.0 && reports < 300)
+            {
+                ++reports;
+                std::printf("[perf] slow ui draw: %s %d took %.1f ms (frame %d)\n", what, id, ms, g_cframe);
+            }
+        }
+    };
+}
+#define CANE_SLOW_UI(what, id) SlowUiTimer slowUiTimer_(what, id)
+#else
+#define CANE_SLOW_UI(what, id) do {} while (0)
+#endif
+
 void DrawBlots()
 {
     for (int i = 0; i < BLOTK_Max; ++i)
     {
         BLOT* pblot = PblotFromBlotk(i);
         if (pblot && pblot->blots != BLOTS_Hidden)
+        {
+            CANE_SLOW_UI("blot kind", i);
             pblot->pvtblot->pfnDrawBlot(pblot);
+        }
     }
 
-    DrawWipe(&g_wipe);
-    DrawAutoSave(&g_autosave);
+    {
+        CANE_SLOW_UI("wipe", 0);
+        DrawWipe(&g_wipe);
+    }
+    {
+        CANE_SLOW_UI("autosave", 0);
+        DrawAutoSave(&g_autosave);
+    }
 }
 
 void ResetBlots()
