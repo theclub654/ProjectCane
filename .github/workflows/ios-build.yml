@@ -13,6 +13,9 @@ env:
   FFMPEG_VERSION: 7.1.1
   IOS_MIN: "15.0"
 
+permissions:
+  contents: write   # needed to create the pre-release
+
 jobs:
   build:
     runs-on: macos-latest
@@ -110,3 +113,39 @@ jobs:
         with:
           name: ProjectCane-v${{ env.CANE_APP_VERSION }}-unsigned-ipa
           path: ${{ env.IPA_NAME }}
+
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          TAG="v$CANE_APP_VERSION"
+          # Changelog = commit subjects since the previous release tag
+          # (or the last 30 commits for the first release).
+          PREV="$(git tag --list 'v0.1.*' --sort=-v:refname | grep -vx "$TAG" | head -n1 || true)"
+          if [ -n "$PREV" ] && git rev-parse -q --verify "refs/tags/$PREV" >/dev/null; then
+            RANGE="$PREV..HEAD"
+          else
+            RANGE="-30"
+          fi
+          {
+            echo "## Changelog"
+            echo
+            git log --no-merges --pretty='- %s (%h)' $RANGE
+            echo
+            echo "## Install"
+            echo
+            echo "Download \`$IPA_NAME\` and sideload it (SideStore / LiveContainer). Unsigned build."
+            echo
+            echo "Build: \`$CANE_APP_VERSION\` (commit \`$CANE_GIT_SHA\`)"
+          } > release_notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$IPA_NAME" --clobber
+            gh release edit "$TAG" --prerelease --title "$TAG" --notes-file release_notes.md
+          else
+            gh release create "$TAG" "$IPA_NAME" \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --title "$TAG" \
+              --notes-file release_notes.md
+          fi
