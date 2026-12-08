@@ -1160,6 +1160,11 @@ void UpdateAsega(ASEGA* pasega, float dt)
                 static_cast<int>(((ALO*)paseg)->oid), pasega->tLocal, static_cast<int>(palo->oid),
                 static_cast<int>(palo->fFrozen), palo->xf.posWorld.x, palo->xf.posWorld.y, palo->xf.posWorld.z,
                 palo->xf.matWorld[0].x, palo->xf.matWorld[0].y, palo->xf.matWorld[0].z);
+            CANE_TRACE("pose-weights oid=%d cpose=%d ack(pos=%d rot=%d pose=%d) w0=%.3f w1=%.3f", static_cast<int>(palo->oid),
+                static_cast<int>(palo->globset.cpose), static_cast<int>(pa->ackPos), static_cast<int>(pa->ackRot),
+                static_cast<int>(pa->ackPose),
+                palo->globset.agPoses.size() > 0 ? palo->globset.agPoses[0] : 0.0f,
+                palo->globset.agPoses.size() > 1 ? palo->globset.agPoses[1] : 0.0f);
         }
     }
 
