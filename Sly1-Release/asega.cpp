@@ -1160,11 +1160,23 @@ void UpdateAsega(ASEGA* pasega, float dt)
                 static_cast<int>(((ALO*)paseg)->oid), pasega->tLocal, static_cast<int>(palo->oid),
                 static_cast<int>(palo->fFrozen), palo->xf.posWorld.x, palo->xf.posWorld.y, palo->xf.posWorld.z,
                 palo->xf.matWorld[0].x, palo->xf.matWorld[0].y, palo->xf.matWorld[0].z);
-            CANE_TRACE("pose-weights oid=%d cpose=%d ack(pos=%d rot=%d pose=%d) w0=%.3f w1=%.3f", static_cast<int>(palo->oid),
-                static_cast<int>(palo->globset.cpose), static_cast<int>(pa->ackPos), static_cast<int>(pa->ackRot),
-                static_cast<int>(pa->ackPose),
-                palo->globset.agPoses.size() > 0 ? palo->globset.agPoses[0] : 0.0f,
-                palo->globset.agPoses.size() > 1 ? palo->globset.agPoses[1] : 0.0f);
+            if (pa->ackPose != ACK_Nil || !palo->globset.agPoses.empty())
+            {
+                char wbuf[160]; char gbuf[160]; char abuf[48];
+                int wn = 0, gn = 0, an = 0;
+                wbuf[0] = gbuf[0] = abuf[0] = 0;
+                const int cp = static_cast<int>(palo->globset.agPoses.size());
+                for (int i = 0; i < cp && i < 10; ++i)
+                {
+                    wn += snprintf(wbuf + wn, sizeof(wbuf) - wn, "%.2f ", palo->globset.agPoses[i]);
+                    gn += snprintf(gbuf + gn, sizeof(gbuf) - gn, "%.2f ", pa->pvtact->pfnGetActPoseGoal(pa, i));
+                    an += snprintf(abuf + an, sizeof(abuf) - an, "%d", (i < static_cast<int>(palo->apactPose.size()) && palo->apactPose[i] == pa) ? 1 : 0);
+                }
+                CANE_TRACE("pose-weights oid=%d cpose=%d napact=%d ack(pos=%d rot=%d pose=%d) mine=%s w=[%s] goal=[%s]",
+                    static_cast<int>(palo->oid), cp, static_cast<int>(palo->apactPose.size()),
+                    static_cast<int>(pa->ackPos), static_cast<int>(pa->ackRot), static_cast<int>(pa->ackPose),
+                    abuf, wbuf, gbuf);
+            }
         }
     }
 
