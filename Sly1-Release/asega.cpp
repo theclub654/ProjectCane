@@ -1177,6 +1177,17 @@ void UpdateAsega(ASEGA* pasega, float dt)
                 static_cast<int>(((ALO*)paseg)->oid), pasega->tLocal, static_cast<int>(palo->oid),
                 static_cast<int>(palo->fFrozen), palo->xf.posWorld.x, palo->xf.posWorld.y, palo->xf.posWorld.z,
                 palo->xf.matWorld[0].x, palo->xf.matWorld[0].y, palo->xf.matWorld[0].z);
+            if (pa->ackRot != ACK_Nil && pa->pvtact != nullptr && pa->pvtact->pfnGetActRotationGoal != nullptr)
+            {
+                glm::mat3 matGoalT(1.0f);
+                glm::vec3 wGoalT(0.0f);
+                pa->pvtact->pfnGetActRotationGoal(pa, 0.0f, &matGoalT, &wGoalT);
+                CANE_TRACE("rot-goal oid=%d ackRot=%d goal m0=(%.3f,%.3f,%.3f) m1=(%.3f,%.3f,%.3f) cur m0=(%.3f,%.3f,%.3f) m1=(%.3f,%.3f,%.3f) rclock=%d",
+                    static_cast<int>(palo->oid), static_cast<int>(pa->ackRot),
+                    matGoalT[0].x, matGoalT[0].y, matGoalT[0].z, matGoalT[1].x, matGoalT[1].y, matGoalT[1].z,
+                    palo->xf.mat[0].x, palo->xf.mat[0].y, palo->xf.mat[0].z, palo->xf.mat[1].x, palo->xf.mat[1].y, palo->xf.mat[1].z,
+                    static_cast<int>(palo->fRealClock));
+            }
             if (pa->ackPose != ACK_Nil || !palo->globset.agPoses.empty())
             {
                 char wbuf[160]; char gbuf[160]; char abuf[48];
