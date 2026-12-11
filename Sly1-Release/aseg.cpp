@@ -1,3 +1,4 @@
+#include <algorithm>
 #include "aseg.h"
 #include "cane_trace.h"
 #include "asega.h"
@@ -637,6 +638,13 @@ void ApplyAsegOvr(ASEG* paseg, ALO* paloAsegRoot, int covr, OVR* aovr, float tLo
         {
             pactseg->ackPose = ACK_Velocity;
         }
+
+        CANE_TRACE("chn aseg oid=%d ichn=%d/%d -> oid=%d flags pacp=%d pacr=%d twist=%d pacs=%d poses=%d/%d ack(pos=%d rot=%d scale=%d pose=%d)",
+            static_cast<int>(((ALO*)paseg)->oid), ichn, static_cast<int>(paseg->cchn), static_cast<int>(palo->oid),
+            pchn->pacp != nullptr, pchn->pacr != nullptr, pchn->pacgTwist != nullptr, pchn->pacs != nullptr,
+            static_cast<int>(std::count_if(pchn->apacgPose.begin(), pchn->apacgPose.end(), [](const auto& x) { return x != nullptr; })),
+            static_cast<int>(pchn->apacgPose.size()),
+            static_cast<int>(pactseg->ackPos), static_cast<int>(pactseg->ackRot), static_cast<int>(pactseg->ackScale), static_cast<int>(pactseg->ackPose));
 
         AppendDlEntry(&pasega->dlActseg, pactseg);
         InsertAloAct(palo, static_cast<ACT*>(pactseg));
