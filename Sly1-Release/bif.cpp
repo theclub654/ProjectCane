@@ -4,6 +4,8 @@
 #include "spliceobj.h"
 #include "Input.h"
 #include <set>
+#include "cane_trace.h"
+extern int g_caneTraceEval;
 #include <cstdio>
 #include <cmath>
 
@@ -2626,6 +2628,27 @@ CRef RefOpObjectOption(int argc, CRef* argv, CFrame* pframe, BIFK bifk)
     }
 
     const int optid = RefAsOptid(argv[1]);
+
+    if (g_caneTraceEval > 0 && cane_trace::Enabled())
+    {
+        int nObj = 0, firstOid = -1, nNull = 0;
+        const auto Count = [&](BASIC* pb)
+        {
+            if (pb == nullptr) { ++nNull; return; }
+            ++nObj;
+            if (firstOid < 0 && pb->pvtbasic != nullptr && FIsBasicDerivedFrom(pb, CID_LO))
+                firstOid = static_cast<int>(reinterpret_cast<LO*>(pb)->oid);
+        };
+        if (argv[0].m_tagk == TAGK_Basic)
+            Count(argv[0].m_pbasic);
+        else if (argv[0].m_tagk == TAGK_Pair)
+            for (CPair* pp = argv[0].m_ppair.get(); pp != nullptr; pp = pp->m_ppairNext.get())
+                if (pp->m_ref.m_tagk == TAGK_Basic) Count(pp->m_ref.m_pbasic);
+        CANE_TRACE("eval objopt bifk=%d optid=%d objtag=%d objs=%d null=%d firstoid=%d valtag=%d val=%.3f",
+            static_cast<int>(bifk), optid, static_cast<int>(argv[0].m_tagk), nObj, nNull, firstOid,
+            argc > 2 ? static_cast<int>(argv[2].m_tagk) : -99,
+            (argc > 2 && argv[2].m_tagk == TAGK_F32) ? RefAsF32(argv[2]) : ((argc > 2 && argv[2].m_tagk == TAGK_S32) ? static_cast<float>(RefAsS32(argv[2])) : 0.0f));
+    }
 
     auto ApplyObjectOption = [&](BASIC* pbasic) -> CRef
         {
