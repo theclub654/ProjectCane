@@ -1,5 +1,7 @@
 #include "asega.h"
 #include "cane_trace.h"
+#include <algorithm>
+#include "act.h"
 #include "actseg.h"
 #include "acp.h"
 #include "sm.h"
@@ -1149,6 +1151,21 @@ void UpdateAsega(ASEGA* pasega, float dt)
     }
 
     pasega->tLocal += dt * pasega->svtLocal * uError;
+
+    // Drive pose weights from the animation each update, independent of rendering
+    // (objects that are culled or not drawn would otherwise never advance their poses).
+    for (ACTSEG* pa = pasega->dlActseg.pactsegFirst; pa != nullptr; pa = pa->dleAsega.pactsegNext)
+    {
+        ALO* paloPose = pa->palo;
+        if (pa->ackPose == ACK_Nil || paloPose == nullptr)
+            continue;
+        const int cposeOwn = std::min(static_cast<int>(paloPose->globset.agPoses.size()), static_cast<int>(paloPose->apactPose.size()));
+        for (int ipose = 0; ipose < cposeOwn; ++ipose)
+        {
+            if (paloPose->apactPose[ipose] == pa)
+                ProjectActPose(pa, ipose);
+        }
+    }
 
     if (cane_trace::Enabled() && g_cframe % 20 == 0)
     {
