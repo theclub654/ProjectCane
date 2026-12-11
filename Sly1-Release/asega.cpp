@@ -1170,7 +1170,7 @@ void UpdateAsega(ASEGA* pasega, float dt)
     if (cane_trace::Enabled() && g_cframe % 20 == 0)
     {
         int n = 0;
-        for (ACTSEG* pa = pasega->dlActseg.pactsegFirst; pa != nullptr && n < 6; pa = pa->dleAsega.pactsegNext, ++n)
+        for (ACTSEG* pa = pasega->dlActseg.pactsegFirst; pa != nullptr && n < 40; pa = pa->dleAsega.pactsegNext, ++n)
         {
             const ALO* palo = pa->palo;
             CANE_TRACE("pose aseg oid=%d t=%.2f -> oid=%d frozen=%d pos=(%.2f,%.2f,%.2f) m0=(%.2f,%.2f,%.2f)",
