@@ -507,7 +507,10 @@ void PostSpliceEventCallback(LO* plo, SYMID symidEvent, void* pvarg)
 		ppairArg = ppairArg->m_ppairNext.get();
 	}
 
+	extern int g_caneTraceEval;
+	if (symidEvent == 10) ++g_caneTraceEval;
 	RefEvalLambdaBody(pproc->m_ppairCodeExpr, pframeCall.get());
+	if (symidEvent == 10) --g_caneTraceEval;
 }
 
 void EnsureLoSidebagBool(LO* plo, OPTID optid, int f)

@@ -5,6 +5,9 @@
 #include "spaprops.h"
 #include <cstdio>
 #include <cstring>
+#include "cane_trace.h"
+
+int g_caneTraceEval = 0;
 
 namespace
 {
@@ -800,6 +803,20 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
     }
 
     CRef refOperator = RefEval(list, pframe);
+
+    if (g_caneTraceEval > 0 && cane_trace::Enabled())
+    {
+        const char* name = "?";
+        int symidHead = -1;
+        if (list->m_ref.m_tagk == TAGK_Symid)
+        {
+            symidHead = static_cast<int>(list->m_ref.GetSymid());
+            if (g_psw != nullptr && symidHead >= 0 && static_cast<size_t>(symidHead) < g_psw->mpsymidachz.size())
+                name = g_psw->mpsymidachz[symidHead].c_str();
+        }
+        CANE_TRACE("eval call head=%s symid=%d operator_tag=%d bif=%d", name, symidHead,
+            static_cast<int>(refOperator.m_tagk), refOperator.m_tagk == TAGK_Bifk ? static_cast<int>(refOperator.m_bifk) : -1);
+    }
 
     int requiredCount = 0;
     int hasVarArg = 0;
