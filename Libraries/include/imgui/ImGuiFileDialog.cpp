@@ -33,6 +33,11 @@ SOFTWARE.
 
 #ifdef __cplusplus
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+#include <filesystem>  // iOS: system() is unavailable, use std::filesystem
+#include <system_error>
 #include <cfloat>
 #include <cstring>  // stricmp / strcasecmp
 #include <cstdarg>  // variadic
@@ -594,10 +599,17 @@ IGFD_API bool IGFD::Utils::CreateDirectoryIfNotExist(const std::string& name) {
             emscripten_run_script(str.c_str());
             res = true;
 #elif defined(_IGFD_UNIX_)
+#if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
+            // iOS apps cannot spawn shells; create the directory directly.
+            std::error_code createError;
+            std::filesystem::create_directories(std::filesystem::path(name), createError);
+            res = !createError;
+#else
             char buffer[PATH_MAX] = {};
             snprintf(buffer, PATH_MAX, "mkdir -p \"%s\"", name.c_str());
             const int dir_err = std::system(buffer);
             if (dir_err != -1) { res = true; }
+#endif
 #endif  // _IGFD_WIN_
             if (!res) { std::cout << "Error creating directory " << name << std::endl; }
         }

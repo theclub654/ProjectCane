@@ -118,7 +118,7 @@
       <PreprocessorDefinitions>GLFW_STATIC;_DEBUG;_CONSOLE;_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;IMGUI_DEFINE_MATH_OPERATORS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)Libraries\include;$(SolutionDir)Libraries\include\SDL2;$(SolutionDir)Libraries\ffmpeg\ffmpeg-master-latest-win64-lgpl-shared\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)platform;$(SolutionDir)Libraries\include;$(SolutionDir)Libraries\include\SDL2;$(SolutionDir)Libraries\ffmpeg\ffmpeg-master-latest-win64-lgpl-shared\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDebug</RuntimeLibrary>
       <LanguageStandard_C>stdc17</LanguageStandard_C>
       <AdditionalOptions>/FS /MP8 %(AdditionalOptions)</AdditionalOptions>
@@ -144,7 +144,7 @@
       <PreprocessorDefinitions>GLFW_STATIC;NDEBUG;_WINDOWS;_CRT_SECURE_NO_WARNINGS;_ENABLE_EXTENDED_ALIGNED_STORAGE;IMGUI_DEFINE_MATH_OPERATORS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <LanguageStandard>stdcpp20</LanguageStandard>
-      <AdditionalIncludeDirectories>$(SolutionDir)Libraries\include;$(SolutionDir)Libraries\include\SDL2;$(SolutionDir)Libraries\ffmpeg\ffmpeg-master-latest-win64-lgpl-shared\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>$(SolutionDir)platform;$(SolutionDir)Libraries\include;$(SolutionDir)Libraries\include\SDL2;$(SolutionDir)Libraries\ffmpeg\ffmpeg-master-latest-win64-lgpl-shared\include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
       <LanguageStandard_C>stdc17</LanguageStandard_C>
       <AdditionalOptions>/FS /MP8 %(AdditionalOptions)</AdditionalOptions>

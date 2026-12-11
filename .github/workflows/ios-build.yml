@@ -1,0 +1,166 @@
+name: iOS build
+
+# Builds ProjectCane for iOS arm64 on a cloud Mac. No local Mac needed.
+# Milestone M0: the project compiles and links. It does not run the game yet
+# (the renderer still needs a GLES 3.0 port, see docs/IOS_PORT.md).
+
+on:
+  push:
+    branches: [ios-port]
+  workflow_dispatch:
+
+env:
+  FFMPEG_VERSION: 7.1.1
+  IOS_MIN: "15.0"
+
+permissions:
+  contents: write   # needed to create the pre-release
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Compute version
+        run: |
+          COUNT="$(git rev-list --count HEAD)"
+          echo "CANE_APP_VERSION=0.1.$COUNT" >> "$GITHUB_ENV"
+          echo "CANE_GIT_SHA=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_ENV"
+          echo "Building v0.1.$COUNT ($(git rev-parse --short=7 HEAD))"
+
+      - name: Install tools
+        run: brew install ninja pkgconf cmake
+
+      - name: Cache static FFmpeg for iOS
+        id: ffmpeg-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/ffmpeg-ios
+          key: ffmpeg-ios-arm64-${{ env.FFMPEG_VERSION }}-min${{ env.IOS_MIN }}-v1
+
+      - name: Build static FFmpeg for iOS arm64
+        if: steps.ffmpeg-cache.outputs.cache-hit != 'true'
+        run: |
+          set -eo pipefail
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          curl -fsSL "https://ffmpeg.org/releases/ffmpeg-${FFMPEG_VERSION}.tar.xz" -o "$RUNNER_TEMP/ffmpeg.tar.xz"
+          mkdir -p "$RUNNER_TEMP/ffmpeg-src"
+          tar -xf "$RUNNER_TEMP/ffmpeg.tar.xz" -C "$RUNNER_TEMP/ffmpeg-src" --strip-components=1
+          cd "$RUNNER_TEMP/ffmpeg-src"
+          FLAGS="-arch arm64 -isysroot $SDK -miphoneos-version-min=$IOS_MIN"
+          ./configure \
+            --prefix="$RUNNER_TEMP/ffmpeg-ios" \
+            --enable-cross-compile --target-os=darwin --arch=arm64 \
+            --cc="xcrun -sdk iphoneos clang" \
+            --extra-cflags="$FLAGS" --extra-ldflags="$FLAGS" \
+            --enable-static --disable-shared --enable-pic \
+            --disable-programs --disable-doc --disable-debug \
+            --disable-avdevice --disable-avfilter --disable-network \
+            --disable-iconv --disable-bzlib --disable-lzma \
+            --disable-securetransport --disable-videotoolbox --disable-audiotoolbox
+          make -j"$(sysctl -n hw.ncpu)"
+          make install
+
+      - name: Configure
+        run: |
+          set -eo pipefail
+          export PKG_CONFIG_PATH="$RUNNER_TEMP/ffmpeg-ios/lib/pkgconfig"
+          cmake -S . -B build/ios -G Xcode \
+            -DCMAKE_SYSTEM_NAME=iOS \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET="$IOS_MIN" \
+            -DCANE_APP_VERSION="$CANE_APP_VERSION" \
+            -DCANE_GIT_SHA="$CANE_GIT_SHA" \
+            -DCANE_FFMPEG_ROOT="$RUNNER_TEMP/ffmpeg-ios" \
+            -DCMAKE_FIND_ROOT_PATH="$RUNNER_TEMP/ffmpeg-ios" \
+            2>&1 | tee configure.log
+
+      - name: Build
+        run: |
+          set -eo pipefail
+          export PKG_CONFIG_PATH="$RUNNER_TEMP/ffmpeg-ios/lib/pkgconfig"
+          cmake --build build/ios --config Release --target ProjectCane -- \
+            -sdk iphoneos CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log
+
+      - name: Package unsigned ipa
+        run: |
+          set -eo pipefail
+          APP="$(find build/ios -type d -name 'ProjectCane.app' | head -n1)"
+          test -n "$APP"
+          IPA="ProjectCane-v$CANE_APP_VERSION-unsigned.ipa"
+          rm -rf Payload ProjectCane-*-unsigned.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry "$IPA" Payload
+          echo "IPA_NAME=$IPA" >> "$GITHUB_ENV"
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-build-logs
+          path: |
+            configure.log
+            build.log
+          if-no-files-found: ignore
+
+      - name: Upload ipa
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProjectCane-v${{ env.CANE_APP_VERSION }}-unsigned-ipa
+          path: ${{ env.IPA_NAME }}
+
+      - name: Publish pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          TAG="v$CANE_APP_VERSION"
+          # Changelog = commit subjects since the previous release tag
+          # (or the last 30 commits for the first release).
+          PREV="$(git tag --list 'v0.1.*' --sort=-v:refname | grep -vx "$TAG" | head -n1 || true)"
+          if [ -n "$PREV" ] && git rev-parse -q --verify "refs/tags/$PREV" >/dev/null; then
+            RANGE="$PREV..HEAD"
+          else
+            RANGE="-30"
+          fi
+          {
+            echo "## Changelog"
+            echo
+            git log --no-merges --pretty='- %s (%h)' $RANGE
+            echo
+            echo "## Install"
+            echo
+            echo "Download \`$IPA_NAME\` and sideload it (SideStore / LiveContainer). Unsigned build."
+            echo
+            echo "Build: \`$CANE_APP_VERSION\` (commit \`$CANE_GIT_SHA\`)"
+          } > release_notes.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$IPA_NAME" --clobber
+            gh release edit "$TAG" --prerelease --title "$TAG" --notes-file release_notes.md
+          else
+            gh release create "$TAG" "$IPA_NAME" \
+              --target "$GITHUB_SHA" \
+              --prerelease \
+              --title "$TAG" \
+              --notes-file release_notes.md
+          fi
+
+      - name: Update SideStore source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          python3 tools/make_sidestore_source.py "$GITHUB_REPOSITORY" source.json --min-ios "$IOS_MIN"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -rf /tmp/src && mkdir /tmp/src && cp source.json /tmp/src/source.json
+          cd /tmp/src
+          git init -q -b sidestore-source
+          git add source.json
+          git commit -q -m "Update SideStore source ($CANE_APP_VERSION)"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" sidestore-source

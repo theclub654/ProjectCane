@@ -1,3 +1,12 @@
+#include <cstdio>
+#ifdef CANE_IOS
+#include <csignal>
+#include <exception>
+#include <filesystem>
+#include <unistd.h>
+#include "ios/import_screen.h"
+#include "ios/touch_controls.h"
+#endif
 #include "main.h"
 #include "hide.h"
 #include "update.h"
@@ -156,6 +165,18 @@ void FlushTransitionFrame()
 
 void RunGameFrame()
 {
+#ifdef CANE_IOS
+    // iOS fails GPU submissions made while the app is in the background; idle
+    // instead of rendering until it returns.
+    if (caneIsAppInBackground())
+    {
+        std::this_thread::sleep_for(std::chrono::milliseconds(50));
+        glfwPollEvents();
+        if (s_framePacer != nullptr)
+            s_framePacer->Resync();
+        return;
+    }
+#endif
     if (s_runningFrame)
         return;
 
@@ -204,6 +225,11 @@ void RunGameFrame()
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);
 
+#ifdef CANE_IOS
+    using PerfClock = std::chrono::steady_clock;
+    const auto perfT0 = PerfClock::now();
+    auto perfT1 = perfT0, perfT2 = perfT0, perfT3 = perfT0;
+#endif
     g_joy.Update(g_gl.window);
     RenderMenuGui(g_psw);
 
@@ -217,6 +243,9 @@ void RunGameFrame()
         MarkClockTick(&g_clock);
         UpdateCodes();
         UpdateSw(g_psw, g_clock.dt);
+#ifdef CANE_IOS
+        perfT1 = PerfClock::now();
+#endif
 
         if (g_fRenderModels == true)
         {
@@ -224,6 +253,9 @@ void RunGameFrame()
             RenderUi(&g_ui);
             DrawSw(g_psw, g_pcm);
         }
+#ifdef CANE_IOS
+        perfT2 = PerfClock::now();
+#endif
 
         if (g_fRenderCollision == true)
 		{
@@ -235,6 +267,9 @@ void RunGameFrame()
 
         DrawUi(&g_ui);
     }
+#ifdef CANE_IOS
+    perfT3 = PerfClock::now();
+#endif
 
     if (g_fMsaa)
     {
@@ -267,12 +302,52 @@ void RunGameFrame()
         glBindVertexArray(g_gl.sao);
         glDrawArrays(GL_TRIANGLES, 0, 6);
 
+#ifdef CANE_IOS
+        cane::ios::DrawTouchControls();
+#endif
         ImGui::Render();
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
     }
+#ifdef CANE_IOS
+    const auto perfBeforeSwap = std::chrono::steady_clock::now();
+#endif
     glfwSwapBuffers(g_gl.window);
+#ifdef CANE_IOS
+    const auto perfAfterSwap = std::chrono::steady_clock::now();
+#endif
     if (s_framePacer != nullptr)
         s_framePacer->Wait();
+#ifdef CANE_IOS
+    {
+        // Frame timing log (every 120 frames) to find what limits the frame rate.
+        static auto s_windowStart = perfBeforeSwap;
+        static double s_cpuMs = 0, s_swapMs = 0, s_worstMs = 0, s_simMs = 0, s_rendMs = 0, s_uiMs = 0;
+        static int s_frames = 0;
+        static auto s_frameStart = perfBeforeSwap;
+        const auto perfEnd = std::chrono::steady_clock::now();
+        auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
+        s_cpuMs += ms(s_frameStart, perfBeforeSwap);
+        s_swapMs += ms(perfBeforeSwap, perfAfterSwap);
+        s_simMs += ms(perfT0, perfT1);
+        s_rendMs += ms(perfT1, perfT2);
+        s_uiMs += ms(perfT2, perfT3);
+        s_worstMs = std::max(s_worstMs, ms(s_frameStart, perfEnd));
+        s_frameStart = perfEnd;
+        if (++s_frames >= 120)
+        {
+            const double total = ms(s_windowStart, perfEnd);
+            std::cout << "[perf] fps=" << (s_frames * 1000.0 / total) << " frame_ms=" << total / s_frames
+                << " cpu_ms=" << s_cpuMs / s_frames << " sim_ms=" << s_simMs / s_frames << " render_ms=" << s_rendMs / s_frames
+                << " ui_ms=" << s_uiMs / s_frames << " swap_ms=" << s_swapMs / s_frames
+                << " worst_ms=" << s_worstMs << " target=" << g_targetFrameRate
+                << " res=" << g_gl.renderWidth << "x" << g_gl.renderHeight
+                << " msaa=" << (g_fMsaa ? g_msaaSamples : 0) << ' ';
+            cane_gles_log_frame_stats(s_frames);
+            std::cout << std::endl;
+            s_frames = 0; s_cpuMs = s_swapMs = s_worstMs = s_simMs = s_rendMs = s_uiMs = 0; s_windowStart = perfEnd;
+        }
+    }
+#endif
 
     ++g_cframe;
     s_runningFrame = false;
@@ -545,6 +620,58 @@ void ShutdownLiveResizeWindowProc()
 
 int RunApplication(const std::vector<std::string>& arguments)
 {
+#ifdef CANE_IOS
+    {
+        // iOS has no console: keep a log in Files > ProjectCane > cane_log.txt.
+        const std::filesystem::path docs = cane::ios::DocumentsDirectory();
+        // Keep the last 3 runs: cane_log.txt (this run), cane_log_prev1.txt, cane_log_prev2.txt.
+        std::error_code logError;
+        std::filesystem::remove(docs / "cane_log_prev2.txt", logError);
+        std::filesystem::rename(docs / "cane_log_prev1.txt", docs / "cane_log_prev2.txt", logError);
+        std::filesystem::rename(docs / "cane_log.txt", docs / "cane_log_prev1.txt", logError);
+        const std::string logPath = (docs / "cane_log.txt").string();
+        std::freopen(logPath.c_str(), "w", stdout);
+        std::freopen(logPath.c_str(), "a", stderr);
+        std::setvbuf(stdout, nullptr, _IONBF, 0);
+        std::setvbuf(stderr, nullptr, _IONBF, 0);
+        for (int sig : {SIGSEGV, SIGBUS, SIGILL, SIGABRT, SIGFPE, SIGTRAP})
+            std::signal(sig, [](int received)
+            {
+                const char text[] = "\n[CRASH] fatal signal received (see number below)\n";
+                (void)!write(2, text, sizeof(text) - 1);
+                char number[16];
+                int n = 0;
+                int value = received;
+                char reversed[8];
+                do { reversed[n++] = static_cast<char>('0' + value % 10); value /= 10; } while (value > 0 && n < 8);
+                for (int i = 0; i < n; ++i)
+                    number[i] = reversed[n - 1 - i];
+                number[n++] = '\n';
+                (void)!write(2, number, static_cast<size_t>(n));
+                std::signal(received, SIG_DFL);
+                std::raise(received);
+            });
+        std::set_terminate([]()
+        {
+            std::fprintf(stderr, "\n[CRASH] std::terminate called\n");
+            try
+            {
+                if (auto current = std::current_exception())
+                    std::rethrow_exception(current);
+            }
+            catch (const std::exception& ex)
+            {
+                std::fprintf(stderr, "[CRASH] uncaught exception: %s\n", ex.what());
+            }
+            catch (...)
+            {
+                std::fprintf(stderr, "[CRASH] uncaught non-standard exception\n");
+            }
+            std::abort();
+        });
+        std::printf("ProjectCane iOS start (v%s, %s)\n", CANE_APP_VERSION, CANE_GIT_SHA);
+    }
+#endif
     InstallRuntimeErrorHandlers();
     try
     {
@@ -584,11 +711,17 @@ int RunApplication(const std::vector<std::string>& arguments)
 	catch (const std::exception& exception)
 	{
 		ReportFatalRuntimeError(exception.what());
+#ifdef CANE_IOS
+		cane::ios::RunRendererNotReadyScreen(g_gl.window, exception.what());
+#endif
 		return EXIT_FAILURE;
 	}
 	catch (...)
 	{
 		ReportFatalRuntimeError("Unknown C++ exception");
+#ifdef CANE_IOS
+		cane::ios::RunRendererNotReadyScreen(g_gl.window, "Unknown C++ exception");
+#endif
 		return EXIT_FAILURE;
 	}
 }

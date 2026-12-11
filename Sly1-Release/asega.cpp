@@ -1,4 +1,7 @@
 #include "asega.h"
+#include "cane_trace.h"
+#include <algorithm>
+#include "act.h"
 #include "actseg.h"
 #include "acp.h"
 #include "sm.h"
@@ -40,6 +43,7 @@ void* GetAsegaPaseg(ASEGA* pasega)
 
 void SetAsegaPaseg(ASEGA* pasega, ASEG* pasega1)
 {
+    CANE_TRACE("asega set aseg oid=%d", pasega1 ? static_cast<int>(((ALO*)pasega1)->oid) : -1);
     pasega->paseg = pasega1;
 }
 
@@ -134,6 +138,8 @@ void HandleAsegaEvent(ASEGA* pasega, EA* pea, int* pfRetracted)
             [pea](const EA& ea) { return &ea == pea; });
 
     ALO* paloRoot = pasega->paloRoot ? pasega->paloRoot : (ALO*)paseg;
+    CANE_TRACE("asega event type=%d t=%.3f aseg oid=%d root oid=%d", static_cast<int>(pea->eatyp), pea->tLocal,
+        static_cast<int>(((ALO*)paseg)->oid), static_cast<int>(paloRoot->oid));
 
     switch (pea->eatyp)
     {
@@ -244,6 +250,7 @@ void HandleAsegaEvent(ASEGA* pasega, EA* pea, int* pfRetracted)
         {
             const bool fShow = (pea->eatyp == EATYP_ShowObject) ^ fReverse;
             ALO* palo = static_cast<ALO*>(PloFindSwObject(psw, 260, pea->showhide.oid, paloRoot));
+            CANE_TRACE("%s oid=%d found=%d dt=%.2f", fShow ? "show" : "hide", static_cast<int>(pea->showhide.oid), palo != nullptr ? 1 : 0, pea->showhide.dt);
 
             if (!palo)
                 break;
@@ -567,6 +574,7 @@ void HandleAsegaEvent(ASEGA* pasega, EA* pea, int* pfRetracted)
             msg.pasega = pasega;
             msg.tLocal = pea->tLocal;
             msg.label = pea->label.oidLabel;
+            CANE_TRACE("label oid=%d", static_cast<int>(pea->label.oidLabel));
 
             SendAsegaMessage(pasega, MSGID_label, &msg);
             break;
@@ -890,6 +898,7 @@ void HandleAsegaEvents(ASEGA* pasega, ASEG* paseg, int* pfRetracted)
 
 void RemoveAsega(ASEGA* pasega)
 {
+    CANE_TRACE("asega remove aseg oid=%d", static_cast<int>(((ALO*)pasega->paseg)->oid));
     SW* psw = pasega->paseg->psw;
 
     RemoveDlEntry(&psw->dlAsegaPending, pasega);
@@ -898,6 +907,7 @@ void RemoveAsega(ASEGA* pasega)
 
 void RetractAsega(ASEGA* pasega)
 {
+    CANE_TRACE("asega retract aseg oid=%d", static_cast<int>(((ALO*)pasega->paseg)->oid));
     ASEG* paseg = pasega->paseg;
     SW* psw = paseg->psw;
     for (EA& ea : paseg->aeaRetract)
@@ -1141,6 +1151,62 @@ void UpdateAsega(ASEGA* pasega, float dt)
     }
 
     pasega->tLocal += dt * pasega->svtLocal * uError;
+
+    // Drive pose weights from the animation each update, independent of rendering
+    // (objects that are culled or not drawn would otherwise never advance their poses).
+    for (ACTSEG* pa = pasega->dlActseg.pactsegFirst; pa != nullptr; pa = pa->dleAsega.pactsegNext)
+    {
+        ALO* paloPose = pa->palo;
+        if (pa->ackPose == ACK_Nil || paloPose == nullptr)
+            continue;
+        const int cposeOwn = std::min(static_cast<int>(paloPose->globset.agPoses.size()), static_cast<int>(paloPose->apactPose.size()));
+        for (int ipose = 0; ipose < cposeOwn; ++ipose)
+        {
+            if (paloPose->apactPose[ipose] == pa)
+                ProjectActPose(pa, ipose);
+        }
+    }
+
+    if (cane_trace::Enabled() && g_cframe % 20 == 0)
+    {
+        int n = 0;
+        for (ACTSEG* pa = pasega->dlActseg.pactsegFirst; pa != nullptr && n < 40; pa = pa->dleAsega.pactsegNext, ++n)
+        {
+            const ALO* palo = pa->palo;
+            CANE_TRACE("pose aseg oid=%d t=%.2f -> oid=%d frozen=%d pos=(%.2f,%.2f,%.2f) m0=(%.2f,%.2f,%.2f)",
+                static_cast<int>(((ALO*)paseg)->oid), pasega->tLocal, static_cast<int>(palo->oid),
+                static_cast<int>(palo->fFrozen), palo->xf.posWorld.x, palo->xf.posWorld.y, palo->xf.posWorld.z,
+                palo->xf.matWorld[0].x, palo->xf.matWorld[0].y, palo->xf.matWorld[0].z);
+            if (pa->ackRot != ACK_Nil && pa->pvtact != nullptr && pa->pvtact->pfnGetActRotationGoal != nullptr)
+            {
+                glm::mat3 matGoalT(1.0f);
+                glm::vec3 wGoalT(0.0f);
+                pa->pvtact->pfnGetActRotationGoal(pa, 0.0f, &matGoalT, &wGoalT);
+                CANE_TRACE("rot-goal oid=%d ackRot=%d goal m0=(%.3f,%.3f,%.3f) m1=(%.3f,%.3f,%.3f) cur m0=(%.3f,%.3f,%.3f) m1=(%.3f,%.3f,%.3f) rclock=%d",
+                    static_cast<int>(palo->oid), static_cast<int>(pa->ackRot),
+                    matGoalT[0].x, matGoalT[0].y, matGoalT[0].z, matGoalT[1].x, matGoalT[1].y, matGoalT[1].z,
+                    palo->xf.mat[0].x, palo->xf.mat[0].y, palo->xf.mat[0].z, palo->xf.mat[1].x, palo->xf.mat[1].y, palo->xf.mat[1].z,
+                    static_cast<int>(palo->fRealClock));
+            }
+            if (pa->ackPose != ACK_Nil || !palo->globset.agPoses.empty())
+            {
+                char wbuf[160]; char gbuf[160]; char abuf[48];
+                int wn = 0, gn = 0, an = 0;
+                wbuf[0] = gbuf[0] = abuf[0] = 0;
+                const int cp = static_cast<int>(palo->globset.agPoses.size());
+                for (int i = 0; i < cp && i < 10; ++i)
+                {
+                    wn += snprintf(wbuf + wn, sizeof(wbuf) - wn, "%.2f ", palo->globset.agPoses[i]);
+                    gn += snprintf(gbuf + gn, sizeof(gbuf) - gn, "%.2f ", pa->pvtact->pfnGetActPoseGoal(pa, i));
+                    an += snprintf(abuf + an, sizeof(abuf) - an, "%d", (i < static_cast<int>(palo->apactPose.size()) && palo->apactPose[i] == pa) ? 1 : 0);
+                }
+                CANE_TRACE("pose-weights oid=%d cpose=%d napact=%d ack(pos=%d rot=%d pose=%d) mine=%s w=[%s] goal=[%s]",
+                    static_cast<int>(palo->oid), cp, static_cast<int>(palo->apactPose.size()),
+                    static_cast<int>(pa->ackPos), static_cast<int>(pa->ackRot), static_cast<int>(pa->ackPose),
+                    abuf, wbuf, gbuf);
+            }
+        }
+    }
 
     int fRetracted = 0;
     bool fWrapped = false;

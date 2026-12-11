@@ -1,3 +1,5 @@
+#include "gfx/backend.h"
+#include "gfx/bc_decode.h"
 #include "shd.h"
 #include "upscale.h"
 #include "sensor.h"
@@ -468,8 +470,14 @@ void LoadTexturesFromBrx(CBinaryInputStream* pbis)
         ReportTextureGlErrors("setup", imageIndex, image);
         constexpr GLenum kGlBc1 = 0x83F0; // GL_COMPRESSED_RGB_S3TC_DXT1_EXT
         constexpr GLenum kGlBc3 = 0x83F3; // GL_COMPRESSED_RGBA_S3TC_DXT5_EXT
+#if CANE_GFX_BACKEND_ID == CANE_GFX_GLES3
+        // Apple GPUs cannot sample S3TC: the compressed data is decoded to RGBA8 below.
+        (void)kGlBc1; (void)kGlBc3;
+        const GLenum internalFormat = GL_RGBA8;
+#else
         const GLenum internalFormat = image.textureFormat == kTextureBc1
             ? kGlBc1 : image.textureFormat == kTextureBc3 ? kGlBc3 : GL_RGBA8;
+#endif
         glTexStorage2D(GL_TEXTURE_2D, storageMipCount, internalFormat,
             image.bmpWidth, image.bmpHeight);
         ReportTextureGlErrors("glTexStorage2D", imageIndex, image);
@@ -488,10 +496,21 @@ void LoadTexturesFromBrx(CBinaryInputStream* pbis)
             if (image.textureFormat == kTextureRgba8)
                 glTexSubImage2D(GL_TEXTURE_2D, level, 0, 0, width, height,
                     GL_RGBA, GL_UNSIGNED_BYTE, image.diffuseTexture.data() + levelOffset);
+#if CANE_GFX_BACKEND_ID == CANE_GFX_GLES3
+            else
+            {
+                static thread_local std::vector<std::uint8_t> decoded;
+                cane::gfx::DecodeBcLevel(image.diffuseTexture.data() + levelOffset, width, height,
+                    image.textureFormat == kTextureBc3, decoded);
+                glTexSubImage2D(GL_TEXTURE_2D, level, 0, 0, width, height,
+                    GL_RGBA, GL_UNSIGNED_BYTE, decoded.data());
+            }
+#else
             else
                 glCompressedTexSubImage2D(GL_TEXTURE_2D, level, 0, 0, width, height,
                     internalFormat, static_cast<GLsizei>(levelBytes),
                     image.diffuseTexture.data() + levelOffset);
+#endif
             ReportTextureGlErrors(image.textureFormat == kTextureRgba8
                 ? "glTexSubImage2D" : "glCompressedTexSubImage2D",
                 imageIndex, image, static_cast<int>(level));

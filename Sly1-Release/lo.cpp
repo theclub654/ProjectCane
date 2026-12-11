@@ -1,4 +1,5 @@
 #include "lo.h"
+#include "cane_trace.h"
 #include "alo.h"
 #include "game.h"
 #include "spliceobj.h"
@@ -156,6 +157,8 @@ LO* PloCloneLo(LO* plo, SW* psw, ALO* paloParent)
 
 void SendLoMessage(LO* plo, MSGID msgid, void* pv)
 {
+	if (msgid != MSGID_translated && msgid != MSGID_rotated)
+		CANE_TRACE("msg %d -> oid=%d %s", static_cast<int>(msgid), static_cast<int>(plo->oid), plo->pchzName ? plo->pchzName : "");
 	if (plo->pvtlo->pfnHandleLoMessage != nullptr)
 		plo->pvtlo->pfnHandleLoMessage(plo, msgid, pv);
 
@@ -335,10 +338,14 @@ void GetLoOidProxy(LO* plo, OID* poid)
 void HandleLoSpliceEvent(LO* plo, SYMID symidEvent, int cargs, void** ppvargs)
 {
     if (plo == nullptr || plo->pframe == nullptr)
+    {
+        if (symidEvent == 10) CANE_TRACE("splice evt=%d lo oid=%d NO FRAME", static_cast<int>(symidEvent), plo ? static_cast<int>(plo->oid) : -1);
         return;
+    }
 
     CRef refCallback;
     const bool hasBinding = plo->pframe->FFindBinding(symidEvent, true, &refCallback) != 0;
+    if (symidEvent == 10) CANE_TRACE("splice evt=%d lo oid=%d binding=%d", static_cast<int>(symidEvent), static_cast<int>(plo->oid), hasBinding ? 1 : 0);
     if (!hasBinding)
         return;
 
@@ -380,6 +387,7 @@ void HandleLoSpliceEvent(LO* plo, SYMID symidEvent, int cargs, void** ppvargs)
 		}
 	}
 
+    if (symidEvent == 10) CANE_TRACE("splice evt=%d lo oid=%d posted", static_cast<int>(symidEvent), static_cast<int>(plo->oid));
     PostSwCallback(plo->psw, reinterpret_cast<PFNMQ>(PostSpliceEventCallback), plo, static_cast<MSGID>(symidEvent), refCallback.m_ppair);
 }
 
@@ -462,7 +470,12 @@ void PostSpliceEventCallback(LO* plo, SYMID symidEvent, void* pvarg)
 {
 	CRef refProc;
 	if (plo == nullptr || plo->pframe == nullptr || !plo->pframe->FFindBinding(symidEvent, true, &refProc))
+	{
+		if (symidEvent == 10) CANE_TRACE("splice callback evt=%d: no binding", static_cast<int>(symidEvent));
 		return;
+	}
+
+	if (symidEvent == 10) CANE_TRACE("splice callback evt=%d lo oid=%d tagk=%d", static_cast<int>(symidEvent), static_cast<int>(plo->oid), static_cast<int>(refProc.m_tagk));
 
 	if (refProc.m_tagk != TAGK_Proc || refProc.m_pproc == nullptr)
 		return;
@@ -494,7 +507,10 @@ void PostSpliceEventCallback(LO* plo, SYMID symidEvent, void* pvarg)
 		ppairArg = ppairArg->m_ppairNext.get();
 	}
 
+	extern int g_caneTraceEval;
+	if (symidEvent == 10) ++g_caneTraceEval;
 	RefEvalLambdaBody(pproc->m_ppairCodeExpr, pframeCall.get());
+	if (symidEvent == 10) --g_caneTraceEval;
 }
 
 void EnsureLoSidebagBool(LO* plo, OPTID optid, int f)
