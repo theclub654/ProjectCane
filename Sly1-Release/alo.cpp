@@ -4167,6 +4167,29 @@ void RenderAloGlobset(ALO* palo, CM* pcm, RO* pro)
 	const float     baseAlpha = rpl.ro.uAlpha;
 	const float     baseAlphaCel = rpl.ro.uAlphaCelBorder;
 
+	// Pose weights must advance every frame, even when no glob passes the
+	// frustum/MRD tests below (otherwise pose-driven parts such as doors never move).
+	if (!palo->apactPose.empty() && palo->globset.cpose > 0)
+	{
+		for (int ipose = 0; ipose < palo->globset.cpose; ++ipose)
+		{
+			ACT* pact = palo->apactPose[ipose];
+
+			if (pact == nullptr)
+			{
+				const float poseOrig = palo->globset.agPosesOrig[ipose];
+				if (palo->globset.agPoses[ipose] != poseOrig)
+				{
+					palo->globset.agPoses[ipose] = poseOrig;
+					MarkGlobsetPoseWeightsDirty(&palo->globset);
+				}
+			}
+			else
+				ProjectActPose(pact, ipose);
+		}
+	}
+
+
 	bool fGlobsetVisible = false;
 	const bool doPerGlobMrd = (palo->mrds == 1);
 	
@@ -4447,26 +4470,6 @@ void RenderAloGlobset(ALO* palo, CM* pcm, RO* pro)
 	{
 		if (palo->pvtalo != nullptr && palo->pvtalo->pfnUpdateAloInfluences != nullptr)
 			palo->pvtalo->pfnUpdateAloInfluences(palo, pro);
-
-		if (!palo->apactPose.empty() && palo->globset.cpose > 0)
-		{
-			for (int ipose = 0; ipose < palo->globset.cpose; ++ipose)
-			{
-				ACT* pact = palo->apactPose[ipose];
-
-				if (pact == nullptr)
-				{
-					const float poseOrig = palo->globset.agPosesOrig[ipose];
-					if (palo->globset.agPoses[ipose] != poseOrig)
-					{
-						palo->globset.agPoses[ipose] = poseOrig;
-						MarkGlobsetPoseWeightsDirty(&palo->globset);
-					}
-				}
-				else
-					ProjectActPose(pact, ipose);
-			}
-		}
 
 		UploadGlobsetPoseWeights(&palo->globset);
 	}
