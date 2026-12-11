@@ -1081,6 +1081,16 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
     }
     else if (refOperator.m_tagk == TAGK_Method)
     {
+        if (g_caneTraceEval > 0 && cane_trace::Enabled())
+        {
+            BASIC* const pb = method->m_pbasic;
+            const int cid = (pb != nullptr && pb->pvtbasic != nullptr) ? static_cast<int>(pb->pvtbasic->cid) : -1;
+            int oid = -1;
+            if (pb != nullptr && pb->pvtbasic != nullptr && FIsBasicDerivedFrom(pb, CID_LO))
+                oid = static_cast<int>(reinterpret_cast<LO*>(pb)->oid);
+            CANE_TRACE("eval method call cid=%d oid=%d thunk=%d args=%d first=%d", cid, oid,
+                method->m_pfnthunk ? 1 : 0, argumentCount, argumentCount > 0 ? static_cast<int>(operands[0].m_tagk) : -99);
+        }
         if (!method->m_pfnthunk)
         {
 #if 0 // Re-enable with the global TAGK_Err audit after the remaining levels are complete.
