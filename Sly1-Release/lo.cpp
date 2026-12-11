@@ -339,13 +339,13 @@ void HandleLoSpliceEvent(LO* plo, SYMID symidEvent, int cargs, void** ppvargs)
 {
     if (plo == nullptr || plo->pframe == nullptr)
     {
-        CANE_TRACE("splice evt=%d lo oid=%d NO FRAME", static_cast<int>(symidEvent), plo ? static_cast<int>(plo->oid) : -1);
+        if (symidEvent == 10) CANE_TRACE("splice evt=%d lo oid=%d NO FRAME", static_cast<int>(symidEvent), plo ? static_cast<int>(plo->oid) : -1);
         return;
     }
 
     CRef refCallback;
     const bool hasBinding = plo->pframe->FFindBinding(symidEvent, true, &refCallback) != 0;
-    CANE_TRACE("splice evt=%d lo oid=%d binding=%d", static_cast<int>(symidEvent), static_cast<int>(plo->oid), hasBinding ? 1 : 0);
+    if (symidEvent == 10) CANE_TRACE("splice evt=%d lo oid=%d binding=%d", static_cast<int>(symidEvent), static_cast<int>(plo->oid), hasBinding ? 1 : 0);
     if (!hasBinding)
         return;
 
@@ -387,7 +387,7 @@ void HandleLoSpliceEvent(LO* plo, SYMID symidEvent, int cargs, void** ppvargs)
 		}
 	}
 
-    CANE_TRACE("splice evt=%d lo oid=%d posted", static_cast<int>(symidEvent), static_cast<int>(plo->oid));
+    if (symidEvent == 10) CANE_TRACE("splice evt=%d lo oid=%d posted", static_cast<int>(symidEvent), static_cast<int>(plo->oid));
     PostSwCallback(plo->psw, reinterpret_cast<PFNMQ>(PostSpliceEventCallback), plo, static_cast<MSGID>(symidEvent), refCallback.m_ppair);
 }
 
@@ -471,11 +471,11 @@ void PostSpliceEventCallback(LO* plo, SYMID symidEvent, void* pvarg)
 	CRef refProc;
 	if (plo == nullptr || plo->pframe == nullptr || !plo->pframe->FFindBinding(symidEvent, true, &refProc))
 	{
-		CANE_TRACE("splice callback evt=%d: no binding", static_cast<int>(symidEvent));
+		if (symidEvent == 10) CANE_TRACE("splice callback evt=%d: no binding", static_cast<int>(symidEvent));
 		return;
 	}
 
-	CANE_TRACE("splice callback evt=%d lo oid=%d tagk=%d", static_cast<int>(symidEvent), static_cast<int>(plo->oid), static_cast<int>(refProc.m_tagk));
+	if (symidEvent == 10) CANE_TRACE("splice callback evt=%d lo oid=%d tagk=%d", static_cast<int>(symidEvent), static_cast<int>(plo->oid), static_cast<int>(refProc.m_tagk));
 
 	if (refProc.m_tagk != TAGK_Proc || refProc.m_pproc == nullptr)
 		return;

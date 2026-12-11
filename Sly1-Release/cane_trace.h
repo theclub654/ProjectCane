@@ -35,7 +35,11 @@ inline bool Enabled()
 inline void Print(const char* fmt, ...)
 {
     static int lines = 0;
-    if (++lines > 60000)
+    static int lastFrame = 0;
+    if (g_cframe < lastFrame)
+        lines = 0; // frame counter restarted: a new world was loaded, give it a fresh budget
+    lastFrame = g_cframe;
+    if (++lines > 40000)
         return; // keep the log from growing without bound
     std::printf("[trace] f=%d ", g_cframe);
     va_list ap;
