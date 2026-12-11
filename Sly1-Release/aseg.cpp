@@ -595,7 +595,12 @@ void ApplyAsegOvr(ASEG* paseg, ALO* paloAsegRoot, int covr, OVR* aovr, float tLo
         }
 
         if (palo == nullptr)
+        {
+            CANE_TRACE("chn SKIPPED aseg oid=%d ichn=%d/%d target oid=%d not found (root oid=%d)",
+                static_cast<int>(((ALO*)paseg)->oid), ichn, static_cast<int>(paseg->cchn), static_cast<int>(pchn->oid),
+                ploContext != nullptr ? static_cast<int>(ploContext->oid) : -1);
             continue;
+        }
 
         ACTSEG* pactseg = PactsegNewAlo(palo);
         pactseg->ichn = ichn;
@@ -624,6 +629,7 @@ void ApplyAsegOvr(ASEG* paseg, ALO* paloAsegRoot, int covr, OVR* aovr, float tLo
         }
         else if (pchn->pacs == nullptr && pchn->apacgPose.empty())
         {
+            CANE_TRACE("chn strip dropped aseg oid=%d target oid=%d (no scale/pose data)", static_cast<int>(((ALO*)paseg)->oid), static_cast<int>(palo->oid));
             std::erase_if(psw->actOwners, [pactseg](const std::shared_ptr<ACT>& owner)
             {
                 return owner.get() == pactseg;
