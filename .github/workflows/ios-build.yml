@@ -149,3 +149,18 @@ jobs:
               --title "$TAG" \
               --notes-file release_notes.md
           fi
+
+      - name: Update SideStore source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eo pipefail
+          python3 tools/make_sidestore_source.py "$GITHUB_REPOSITORY" source.json --min-ios "$IOS_MIN"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm -rf /tmp/src && mkdir /tmp/src && cp source.json /tmp/src/source.json
+          cd /tmp/src
+          git init -q -b sidestore-source
+          git add source.json
+          git commit -q -m "Update SideStore source ($CANE_APP_VERSION)"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" sidestore-source
