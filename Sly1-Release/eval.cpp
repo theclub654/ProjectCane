@@ -790,7 +790,7 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
 
     if (!ppair || !pframe || ppair->m_ref.m_tagk != TAGK_Pair)
     {
-        ret.SetTag(TAGK_Err);
+        ret.SetTag(TAGK_Err); if (g_caneTraceEval > 0) CANE_TRACE("eval apply error at line %d", __LINE__);
         return ret;
     }
 
@@ -798,7 +798,7 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
 
     if (!list)
     {
-        ret.SetTag(TAGK_Err);
+        ret.SetTag(TAGK_Err); if (g_caneTraceEval > 0) CANE_TRACE("eval apply error at line %d", __LINE__);
         return ret;
     }
 
@@ -830,7 +830,7 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
         const int bifIndex = static_cast<int>(refOperator.m_bifk);
         if (bifIndex < 0 || bifIndex >= 125)
         {
-            ret.SetTag(TAGK_Err);
+            ret.SetTag(TAGK_Err); if (g_caneTraceEval > 0) CANE_TRACE("eval apply error at line %d", __LINE__);
             return ret;
         }
 
@@ -846,7 +846,7 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
         if (!method)
         {
             //std::printf("RefEvalApply: null method\n");
-            ret.SetTag(TAGK_Err);
+            ret.SetTag(TAGK_Err); if (g_caneTraceEval > 0) CANE_TRACE("eval apply error at line %d", __LINE__);
             return ret;
         }
 
@@ -861,7 +861,7 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
         if (!proc)
         {
             //std::printf("RefEvalApply: TAGK_Proc has null m_pproc\n");
-            ret.SetTag(TAGK_Err);
+            ret.SetTag(TAGK_Err); if (g_caneTraceEval > 0) CANE_TRACE("eval apply error at line %d", __LINE__);
             return ret;
         }
 
@@ -896,7 +896,7 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
 
         //std::printf("\n");
 
-        ret.SetTag(TAGK_Err);
+        ret.SetTag(TAGK_Err); if (g_caneTraceEval > 0) CANE_TRACE("eval apply error at line %d", __LINE__);
         return ret;
     }
 
@@ -906,7 +906,7 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
             "RefEvalApply: invalid requiredCount=%d\n",
             requiredCount);*/
 
-        ret.SetTag(TAGK_Err);
+        ret.SetTag(TAGK_Err); if (g_caneTraceEval > 0) CANE_TRACE("eval apply error at line %d", __LINE__);
         return ret;
     }
 
@@ -925,7 +925,7 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
                 i + 1,
                 requiredCount);*/
 
-            ret.SetTag(TAGK_Err);
+            ret.SetTag(TAGK_Err); if (g_caneTraceEval > 0) CANE_TRACE("eval apply error at line %d", __LINE__);
             return ret;
         }
 
@@ -949,7 +949,7 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
             {
                 if (operandSlotCount >= 32)
                 {
-                    ret.SetTag(TAGK_Err);
+                    ret.SetTag(TAGK_Err); if (g_caneTraceEval > 0) CANE_TRACE("eval apply error at line %d", __LINE__);
                     return ret;
                 }
 
@@ -962,7 +962,7 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
         {
             if (operandSlotCount >= 32)
             {
-                ret.SetTag(TAGK_Err);
+                ret.SetTag(TAGK_Err); if (g_caneTraceEval > 0) CANE_TRACE("eval apply error at line %d", __LINE__);
                 return ret;
             }
 
@@ -1000,7 +1000,7 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
         if (!callFrame)
         {
             //std::printf("RefEvalApply: PframeNew failed\n");
-            ret.SetTag(TAGK_Err);
+            ret.SetTag(TAGK_Err); if (g_caneTraceEval > 0) CANE_TRACE("eval apply error at line %d", __LINE__);
             return ret;
         }
 
@@ -1019,7 +1019,7 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
                     i + 1,
                     formalCount);*/
 
-                ret.SetTag(TAGK_Err);
+                ret.SetTag(TAGK_Err); if (g_caneTraceEval > 0) CANE_TRACE("eval apply error at line %d", __LINE__);
                 return ret;
             }
 
@@ -1032,7 +1032,7 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
                     /*std::printf(
                         "RefEvalApply: pipe has no vararg formal\n");*/
 
-                    ret.SetTag(TAGK_Err);
+                    ret.SetTag(TAGK_Err); if (g_caneTraceEval > 0) CANE_TRACE("eval apply error at line %d", __LINE__);
                     return ret;
                 }
             }
@@ -1055,7 +1055,7 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
                         "RefEvalApply: formal %d does not contain a symbol\n",
                         i + 1);*/
 
-                    ret.SetTag(TAGK_Err);
+                    ret.SetTag(TAGK_Err); if (g_caneTraceEval > 0) CANE_TRACE("eval apply error at line %d", __LINE__);
                     return ret;
                 }
 
@@ -1068,7 +1068,7 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
                     static_cast<int>(formal->m_ref.m_tagk),
                     i);*/
 
-                ret.SetTag(TAGK_Err);
+                ret.SetTag(TAGK_Err); if (g_caneTraceEval > 0) CANE_TRACE("eval apply error at line %d", __LINE__);
                 return ret;
             }
 
@@ -1125,7 +1125,7 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
             std::fflush(stderr);
 #endif
 
-            ret.SetTag(TAGK_Err);
+            ret.SetTag(TAGK_Err); if (g_caneTraceEval > 0) CANE_TRACE("eval apply error at line %d", __LINE__);
             return ret;
         }
 
@@ -1139,7 +1139,7 @@ CRef RefEvalApply(CPair* ppair, CFrame* pframe)
     {
         if (!pbif || !pbif->pfnbif)
         {
-            ret.SetTag(TAGK_Err);
+            ret.SetTag(TAGK_Err); if (g_caneTraceEval > 0) CANE_TRACE("eval apply error at line %d", __LINE__);
             return ret;
         }
 
