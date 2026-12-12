@@ -180,6 +180,9 @@ void HandleAsegaEvent(ASEGA* pasega, EA* pea, int* pfRetracted)
                     psw, 260, static_cast<OID>(peasnd->oid), paloSearchRoot));
             }
 
+            CANE_TRACE("asega sound sfxid=%d at oid=%d aseg oid=%d root oid=%d t=%.2f", static_cast<int>(sfxid),
+                paloSound ? static_cast<int>(paloSound->oid) : -1, static_cast<int>(((ALO*)paseg)->oid),
+                paloRoot ? static_cast<int>(paloRoot->oid) : -1, pea->tLocal);
             AMB** ppamb = fContinuous ? &pasega->pambContinuous : nullptr;
             if (!paloSound)
                 StartSound(sfxid, ppamb, nullptr, nullptr, 3000.0f, 300.0f, 1.0f, 0.0f, 0.0f, nullptr, nullptr);
