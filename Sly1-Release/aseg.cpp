@@ -162,6 +162,9 @@ void LoadAsegEventsFromBrx(ASEG* paseg, CBinaryInputStream* pbis, int fFrame, in
                 const float gPitch = pbis->F32Read();
                 const float gDoppler = pbis->F32Read();
 
+                if (static_cast<int>(sfxid) == 175 || static_cast<int>(sfxid) == 176)
+                    CANE_TRACE("load sfx=%d in aseg oid=%d t=%.3f target oid=%d", static_cast<int>(sfxid), static_cast<int>(((ALO*)paseg)->oid), ea.tLocal, static_cast<int>(oid));
+
                 EASND* peasndMerge = nullptr;
 
                 for (int jea = ceaOutput - 1; jea >= 0; --jea)
